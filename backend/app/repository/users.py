@@ -60,6 +60,11 @@ class UserRepository:
         )
         return self.get_by_id(user_id)
 
+    def clear_lockout(self, user_id: str, now: int) -> None:
+        self.conn.execute(
+            "UPDATE users SET failed_attempts = 0, locked_until = 0, updated_at = ? WHERE id = ?", (now, user_id)
+        )
+
     def register_successful_login(self, user_id: str, now: int) -> None:
         self.conn.execute(
             "UPDATE users SET failed_attempts = 0, locked_until = 0, last_login_at = ?, updated_at = ? WHERE id = ?",
