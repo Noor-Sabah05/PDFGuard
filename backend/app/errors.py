@@ -54,7 +54,7 @@ CATALOG: dict[ErrorCode, tuple[int, str]] = {
     ErrorCode.METHOD_NOT_ALLOWED: (405, "This method is not allowed for the resource."),
     ErrorCode.CONFLICT: (409, "The request conflicts with the current state."),
     ErrorCode.CONFIRMATION_REQUIRED: (428, "This action requires explicit confirmation."),
-    ErrorCode.UPLOAD_TOO_LARGE: (413, "The uploaded file exceeds the size limit."),
+    ErrorCode.UPLOAD_TOO_LARGE: (413, "The request or uploaded file exceeds the size limit."),
     ErrorCode.UPLOAD_INVALID_TYPE: (415, "Only PDF files are accepted."),
     ErrorCode.UPLOAD_INVALID_PDF: (422, "The uploaded file is not a valid PDF."),
     ErrorCode.ANALYSIS_REJECTED: (422, "The file could not be analyzed and was rejected."),

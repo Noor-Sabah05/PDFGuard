@@ -16,6 +16,11 @@ class AuditAction(StrEnum):
     LOCKOUT = "auth.lockout"
     CSRF_FAILED = "auth.csrf_failed"
     AUTHZ_DENIED = "authz.denied"
+    CASE_SUBMIT = "case.submit"
+    CASE_ANALYZE = "case.analyze"
+    CASE_RERUN = "case.rerun"
+    CASE_DELETE = "case.delete"
+    CASE_EXPORT = "case.export"
     USER_CREATE = "user.create"
     PASSWORD_RESET = "user.password_reset"
 

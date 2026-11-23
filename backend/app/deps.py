@@ -15,6 +15,8 @@ from backend.app.errors import AppError, ErrorCode
 from backend.app.security.rbac import Permission, has_permission
 from backend.app.services.audit import AuditAction, AuditService
 from backend.app.services.auth import AuthContext, AuthService
+from backend.app.services.case_queries import CaseQueryService
+from backend.app.services.cases import CaseService
 
 SESSION_COOKIE = "pdfguard_session"
 CSRF_HEADER = "X-CSRF-Token"
@@ -69,17 +71,38 @@ def get_auth_context(request: Request, conn: Db, clock: Clock, settings: AppSett
 CurrentUser = Annotated[AuthContext, Depends(get_auth_context)]
 
 
-def require_permission(permission: Permission) -> Callable[..., AuthContext]:
+def require_permission(*permissions: Permission) -> Callable[..., AuthContext]:
+    """Passes when the user holds at least one of the given permissions."""
+
     def dependency(request: Request, context: CurrentUser, conn: Db, clock: Clock) -> AuthContext:
-        if not has_permission(context.user["role"], permission):
+        if not any(has_permission(context.user["role"], permission) for permission in permissions):
             AuditService(conn, clock).record(
                 AuditAction.AUTHZ_DENIED,
                 "denied",
                 actor=context.user,
-                detail={"permission": str(permission), "method": request.method, "path": request.url.path},
+                detail={
+                    "permission": " | ".join(str(permission) for permission in permissions),
+                    "method": request.method,
+                    "path": request.url.path,
+                },
                 **request_meta(request),
             )
             raise AppError(ErrorCode.FORBIDDEN)
         return context
 
     return dependency
+
+
+def get_case_service(request: Request, conn: Db, clock: Clock, settings: AppSettings) -> CaseService:
+    state = request.app.state
+    return CaseService(conn, settings, clock, state.analysis_runner, state.staging)
+
+
+Cases = Annotated[CaseService, Depends(get_case_service)]
+
+
+def get_case_queries(conn: Db, clock: Clock) -> CaseQueryService:
+    return CaseQueryService(conn, clock)
+
+
+CaseQueries = Annotated[CaseQueryService, Depends(get_case_queries)]

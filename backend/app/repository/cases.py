@@ -6,6 +6,8 @@ from backend.app.repository.base import DuplicateError, escape_like, row_to_dict
 from backend.app.util import new_id
 
 MAX_PAGE_SIZE = 200
+CASE_STATUSES = ("queued", "processing", "completed", "encrypted", "rejected", "failed")
+SEVERITIES = ("low", "medium", "high")
 
 
 class CaseRepository:
@@ -112,6 +114,29 @@ class CaseRepository:
             (now,),
         ).fetchall()
         return [dict(r) for r in rows]
+
+    def begin_processing(self, case_id: str, now: int) -> bool:
+        """Atomically claims a case for analysis; False if it is missing, deleted or already processing."""
+        cursor = self.conn.execute(
+            "UPDATE cases SET status = 'processing', updated_at = ? "
+            "WHERE id = ? AND deleted_at IS NULL AND status != 'processing'",
+            (now, case_id),
+        )
+        return cursor.rowcount == 1
+
+    def counts(self, owner_id: str | None = None) -> dict:
+        clause, params = "deleted_at IS NULL", []
+        if owner_id is not None:
+            clause += " AND owner_id = ?"
+            params.append(owner_id)
+        by_status = dict.fromkeys(CASE_STATUSES, 0)
+        by_severity = dict.fromkeys(SEVERITIES, 0)
+        for row in self.conn.execute(f"SELECT status, COUNT(*) AS n FROM cases WHERE {clause} GROUP BY status", params):
+            by_status[row["status"]] = row["n"]
+        severity_sql = f"SELECT latest_severity, COUNT(*) AS n FROM cases WHERE {clause} AND latest_severity IS NOT NULL GROUP BY latest_severity"
+        for row in self.conn.execute(severity_sql, params):
+            by_severity[row["latest_severity"]] = row["n"]
+        return {"total": sum(by_status.values()), "by_status": by_status, "by_severity": by_severity}
 
     def fail_stuck_in_flight(self, now: int) -> int:
         """Restart recovery: cases left queued/processing by a crash cannot still be running, so mark them failed."""

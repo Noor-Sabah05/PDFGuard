@@ -138,6 +138,13 @@ class AuditRepository:
         ).fetchall()
         return [dict(r) for r in rows], total
 
+    def list_for_target(self, target_type: str, target_id: str, limit: int = MAX_PAGE_SIZE) -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT * FROM audit_events WHERE target_type = ? AND target_id = ? ORDER BY id LIMIT ?",
+            (target_type, target_id, max(1, min(int(limit), MAX_PAGE_SIZE))),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
     def verify_chain(self) -> dict:
         """Recompute every hash in order. Returns {'ok', 'checked', 'first_bad_id'}."""
         expected_prev, checked = GENESIS_HASH, 0

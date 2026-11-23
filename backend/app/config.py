@@ -43,6 +43,10 @@ class Settings:
     login_max_failures: int = 5
     login_lockout_seconds: int = 15 * 60
     staged_retention_days: int = 7
+    max_concurrent_analyses: int = 2
+    analysis_timeout_seconds: int = 10
+    analysis_memory_mb: int = 256
+    analysis_wait_seconds: int = 15
     cookie_secure: bool = False
     enable_docs: bool = False
     log_level: str = "INFO"
@@ -68,6 +72,10 @@ class Settings:
             login_max_failures=_env_int("PDFGUARD_LOGIN_MAX_FAILURES", 5, 1, 100),
             login_lockout_seconds=_env_int("PDFGUARD_LOGIN_LOCKOUT_SECONDS", 15 * 60, 1, 24 * 3600),
             staged_retention_days=_env_int("PDFGUARD_STAGED_RETENTION_DAYS", 7, 0, 365),
+            max_concurrent_analyses=_env_int("PDFGUARD_MAX_CONCURRENT_ANALYSES", 2, 1, 8),
+            analysis_timeout_seconds=_env_int("PDFGUARD_ANALYSIS_TIMEOUT_SECONDS", 10, 1, 60),
+            analysis_memory_mb=_env_int("PDFGUARD_ANALYSIS_MEMORY_MB", 256, 64, 2048),
+            analysis_wait_seconds=_env_int("PDFGUARD_ANALYSIS_WAIT_SECONDS", 15, 0, 60),
             cookie_secure=_env_bool("PDFGUARD_COOKIE_SECURE", False),
             enable_docs=_env_bool("PDFGUARD_ENABLE_DOCS", False),
             log_level=os.environ.get("PDFGUARD_LOG_LEVEL", "INFO").upper(),

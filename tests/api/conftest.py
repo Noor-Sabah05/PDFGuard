@@ -5,6 +5,7 @@ from backend.app.config import Settings
 from backend.app.db.connection import connect, init_db
 from backend.app.main import create_app
 from backend.app.security import passwords
+from backend.app.services.analysis import AnalysisRunner
 from backend.app.services.users import UserService
 
 PASSWORD = "correct-horse-battery"
@@ -78,3 +79,12 @@ def login(app):
         return session_client, response.json()["csrf_token"]
 
     return do_login
+
+
+@pytest.fixture
+def use_engine(app, settings):
+    def install(engine):
+        app.state.analysis_runner = AnalysisRunner(settings, analyze=engine)
+        return engine
+
+    return install
