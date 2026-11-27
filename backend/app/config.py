@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENGINE_MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # matches security_engine.validation.MAX_FILE_SIZE
+ORIGIN_PATTERN = re.compile(r"^https?://[^/\s*]+$")
 
 
 class ConfigError(ValueError):
@@ -34,6 +36,14 @@ def _env_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in ("1", "true", "yes", "on")
 
 
+def _env_origins(name: str) -> tuple[str, ...]:
+    """Comma-separated exact origins. Wildcards are refused because requests carry the session cookie."""
+    origins = tuple(item.strip() for item in os.environ.get(name, "").split(",") if item.strip())
+    if not all(ORIGIN_PATTERN.match(origin) for origin in origins):
+        raise ConfigError(f"{name} must list origins such as http://localhost:3000 (no path, no wildcard)")
+    return origins
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path = field(default_factory=lambda: REPO_ROOT / "data")
@@ -54,6 +64,8 @@ class Settings:
     rate_limit_sensitive: int = 60
     cookie_secure: bool = False
     enable_docs: bool = False
+    frontend_dir: Path | None = None
+    cors_origins: tuple[str, ...] = ()
     log_level: str = "INFO"
 
     @property
@@ -88,5 +100,7 @@ class Settings:
             rate_limit_sensitive=_env_int("PDFGUARD_RATE_LIMIT_SENSITIVE", 60, 1, 10_000),
             cookie_secure=_env_bool("PDFGUARD_COOKIE_SECURE", False),
             enable_docs=_env_bool("PDFGUARD_ENABLE_DOCS", False),
+            frontend_dir=Path(os.environ.get("PDFGUARD_FRONTEND_DIR") or REPO_ROOT / "frontend"),
+            cors_origins=_env_origins("PDFGUARD_CORS_ORIGINS"),
             log_level=os.environ.get("PDFGUARD_LOG_LEVEL", "INFO").upper(),
         )

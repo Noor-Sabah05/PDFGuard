@@ -12,6 +12,25 @@ from backend.app.errors import SECURITY_HEADERS, ErrorCode, error_response
 DEFAULT_BODY_LIMIT = 64 * 1024
 MULTIPART_OVERHEAD = 64 * 1024
 
+UI_PREFIX = "/ui"
+# web pages may load only their own files: no inline scripts, no third-party hosts
+UI_CSP = "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+# the interactive API docs (off by default) load Swagger UI from a CDN with one inline bootstrap script
+DOCS_CSP = (
+    "default-src 'none'; script-src https://cdn.jsdelivr.net 'unsafe-inline'; "
+    "style-src https://cdn.jsdelivr.net 'unsafe-inline'; img-src 'self' data: https://fastapi.tiangolo.com; "
+    "connect-src 'self'; frame-ancestors 'none'"
+)
+
+
+def content_security_policy(path: str) -> str | None:
+    """A looser policy for HTML pages; None keeps the strict API default."""
+    if path == "/docs":
+        return DOCS_CSP
+    if path == UI_PREFIX or path.startswith(UI_PREFIX + "/"):
+        return UI_CSP
+    return None
+
 
 class BodyLimitMiddleware:
     """Rejects oversized bodies from the Content-Length header, and while streaming when it is absent or wrong."""
@@ -61,6 +80,7 @@ class RequestContextMiddleware:
 
         request_id = uuid.uuid4().hex
         scope.setdefault("state", {})["request_id"] = request_id
+        page_policy = content_security_policy(scope["path"])
 
         async def send_with_headers(message):
             if message["type"] == "http.response.start":
@@ -68,6 +88,8 @@ class RequestContextMiddleware:
                 headers["X-Request-ID"] = request_id
                 for name, value in SECURITY_HEADERS.items():
                     headers[name] = value
+                if page_policy:
+                    headers["Content-Security-Policy"] = page_policy
             await send(message)
 
         await self.app(scope, receive, send_with_headers)

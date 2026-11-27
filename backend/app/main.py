@@ -23,6 +23,7 @@ from backend.app.services.maintenance import MaintenanceService
 from backend.app.services.rules import ensure_default_rules
 from backend.app.services.staging import StagingArea
 from backend.app.util import utcnow
+from backend.app.web import add_cors, document_csrf_header, mount_frontend
 
 
 @asynccontextmanager
@@ -64,10 +65,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         BodyLimitMiddleware, upload_path="/cases", upload_limit=settings.max_upload_bytes + MULTIPART_OVERHEAD
     )
+    add_cors(app, settings)
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(cases.router)
     app.include_router(rules.router)
     app.include_router(admin.router)
+    mount_frontend(app, settings)
+    document_csrf_header(app)
     return app
