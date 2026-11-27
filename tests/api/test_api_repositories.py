@@ -167,13 +167,22 @@ def test_search_wildcards_are_literal(conn, user):
     assert repo.list(search="' OR 1=1 --")[1] == 0
 
 
-def test_restart_recovery_fails_only_in_flight_cases(conn, user):
+def test_only_queued_and_processing_cases_count_as_in_flight(conn, user):
     repo = CaseRepository(conn)
     stuck = _case(conn, user, SHA_A, status="processing")
-    done = _case(conn, user, SHA_B, status="completed")
-    assert repo.fail_stuck_in_flight(now=500) == 1
-    assert repo.get(stuck["id"])["status"] == "failed"
-    assert repo.get(done["id"])["status"] == "completed"
+    _case(conn, user, SHA_B, status="completed")
+    assert [case["id"] for case in repo.list_in_flight()] == [stuck["id"]]
+
+
+def test_staged_file_cannot_be_released_while_the_case_is_processing(conn, user):
+    repo = CaseRepository(conn)
+    busy = _case(conn, user, SHA_A, status="processing", staged_name="a.pdf")
+    idle = _case(conn, user, SHA_B, status="completed", staged_name="b.pdf")
+    assert repo.release_staged(busy["id"], now=5) is False
+    assert repo.release_staged(idle["id"], now=5) is True
+    assert repo.release_staged(idle["id"], now=6) is False
+    assert repo.begin_processing(idle["id"], now=7) is False
+    assert repo.staged_references() == [(busy["id"], "a.pdf")]
 
 
 def test_expired_staged_files_are_found_and_cleared(conn, user):

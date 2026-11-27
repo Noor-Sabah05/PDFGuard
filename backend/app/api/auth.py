@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.app.deps import SESSION_COOKIE, AppSettings, Clock, CurrentUser, Db, request_meta
+from backend.app.deps import LIMIT_LOGIN, SESSION_COOKIE, AppSettings, Clock, CurrentUser, Db, request_meta
 from backend.app.security.passwords import MAX_PASSWORD_LENGTH
 from backend.app.security.rbac import permissions_for
 from backend.app.services.auth import AuthService
@@ -35,7 +35,7 @@ def session_payload(user: dict, csrf_token: str) -> dict:
     }
 
 
-@router.post("/login")
+@router.post("/login", dependencies=[LIMIT_LOGIN])
 def login(body: LoginRequest, request: Request, response: Response, conn: Db, clock: Clock, settings: AppSettings):
     result = AuthService(conn, settings, clock).login(body.username, body.password, **request_meta(request))
     response.set_cookie(

@@ -15,11 +15,15 @@ class FakeEngine:
         self.severity = severity
         self.indicators = indicators or []
         self.calls = 0
+        self.last_rules = None
 
-    def __call__(self, path, timeout_seconds, memory_limit_mb):
+    def __call__(self, path, timeout_seconds, memory_limit_mb, rules=None):
         self.calls += 1
+        self.last_rules = rules
         if self.error:
             raise self.error
+        weights = rules["weights"] if rules else dict(RULE_WEIGHTS)
+        thresholds = rules["thresholds"] if rules else dict(THRESHOLDS)
         digest = self.sha or hashlib.sha256(Path(path).read_bytes()).hexdigest()
         return {
             "status": "completed",
@@ -32,8 +36,8 @@ class FakeEngine:
                 "severity": self.severity,
                 "reasons": [],
                 "engine_version": "1.0",
-                "thresholds": dict(THRESHOLDS),
-                "rule_weights": dict(RULE_WEIGHTS),
+                "thresholds": dict(thresholds),
+                "rule_weights": dict(weights),
             },
             "explanation": "No configured suspicious indicators detected."
             if not self.indicators

@@ -74,10 +74,13 @@ class UserService:
         request_id: str | None = None,
         source_ip: str | None = None,
         via: str = "api",
+        confirmed: bool = True,
     ) -> dict:
         user = self.users.get_by_username(username)
         if user is None:
             raise AppError(ErrorCode.NOT_FOUND)
+        if not confirmed:
+            raise AppError(ErrorCode.CONFIRMATION_REQUIRED)
         issues = password_issues(password, user["username"])
         if issues:
             raise _validation_error([{"field": "password", "issue": issue} for issue in issues])
@@ -99,3 +102,69 @@ class UserService:
                 detail={"via": via, "sessions_revoked": revoked},
             )
         return self.users.get_by_id(user["id"])
+
+    def list_users(self) -> list[dict]:
+        return self.users.list_all()
+
+    def get_user(self, user_id: str) -> dict:
+        user = self.users.get_by_id(user_id)
+        if user is None:
+            raise AppError(ErrorCode.NOT_FOUND)
+        return user
+
+    def update_user(
+        self,
+        *,
+        actor: dict,
+        user_id: str,
+        role: str | None,
+        is_active: bool | None,
+        confirmed: bool,
+        request_id: str | None = None,
+        source_ip: str | None = None,
+    ) -> dict:
+        user = self.get_user(user_id)
+        changes = {}
+        if role is not None and role != user["role"]:
+            changes["role"] = {"from": user["role"], "to": role}
+        if is_active is not None and bool(user["is_active"]) != is_active:
+            changes["is_active"] = {"from": bool(user["is_active"]), "to": is_active}
+        if not changes:
+            raise _validation_error(
+                [{"field": "change", "issue": "empty" if role is None and is_active is None else "no_change"}]
+            )
+        if user["id"] == actor["id"]:
+            raise AppError(ErrorCode.CONFLICT)
+        if not confirmed:
+            raise AppError(ErrorCode.CONFIRMATION_REQUIRED)
+
+        with transaction(self.conn):
+            loses_admin = (
+                user["is_active"]
+                and user["role"] == "admin"
+                and (
+                    changes.get("role", {}).get("to", "admin") != "admin"
+                    or changes.get("is_active", {}).get("to", True) is False
+                )
+            )
+            if loses_admin and self.users.count_active_admins() <= 1:
+                raise AppError(ErrorCode.CONFLICT)
+            now = self.clock()
+            if "role" in changes:
+                self.users.set_role(user_id, role, now)
+            if "is_active" in changes:
+                self.users.set_active(user_id, is_active, now)
+            detail = dict(changes)
+            if is_active is False and "is_active" in changes:
+                detail["sessions_revoked"] = self.sessions.delete_for_user(user_id)
+            self.audit.record(
+                AuditAction.USER_UPDATE,
+                "success",
+                actor=actor,
+                target_type="user",
+                target_id=user_id,
+                request_id=request_id,
+                source_ip=source_ip,
+                detail=detail,
+            )
+        return self.users.get_by_id(user_id)

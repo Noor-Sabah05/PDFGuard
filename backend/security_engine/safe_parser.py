@@ -15,10 +15,10 @@ class SafeParserError(Exception):
     pass
 
 
-def _worker(file_path, connection):
+def _worker(file_path, connection, rules=None):
     try:
         from backend.security_engine.analyzer import analyze_pdf
-        result = analyze_pdf(file_path)
+        result = analyze_pdf(file_path, rules)
         connection.send(('success', result))
     except Exception:
         try:
@@ -29,16 +29,18 @@ def _worker(file_path, connection):
         connection.close()
 
 
-def safe_analyze_pdf(file_path, timeout_seconds=10, memory_limit_mb=256):
+def safe_analyze_pdf(file_path, timeout_seconds=10, memory_limit_mb=256, rules=None):
     if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or not (0 < timeout_seconds <= 60):
         raise ValueError('Timeout must be between 0 and 60 seconds')
     if isinstance(memory_limit_mb, bool) or not isinstance(memory_limit_mb, int) or not (64 <= memory_limit_mb <= 2048):
         raise ValueError('Memory limit must be 64-2048 MB')
+    if rules is not None and not isinstance(rules, dict):
+        raise ValueError('Rules must be a dictionary')
     path = Path(file_path)
     validate_pdf(path)
     ctx = mp.get_context('spawn')
     parent, child = ctx.Pipe(duplex=False)
-    process = ctx.Process(target=_worker, args=(str(path.resolve()), child))
+    process = ctx.Process(target=_worker, args=(str(path.resolve()), child, rules))
     process.daemon = True
     try:
         process.start()

@@ -7,26 +7,43 @@ Run locally (no --reload: the analysis engine uses multiprocessing 'spawn'):
 from __future__ import annotations
 
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from backend.app.api import auth, cases, health
+from backend.app.api import admin, auth, cases, health, rules
 from backend.app.config import Settings
 from backend.app.db.connection import connect, init_db
 from backend.app.errors import register_error_handlers
+from backend.app.log_redaction import install_log_redaction
 from backend.app.middleware import MULTIPART_OVERHEAD, BodyLimitMiddleware, RequestContextMiddleware
+from backend.app.security.rate_limit import RateLimiter
 from backend.app.services.analysis import AnalysisRunner
+from backend.app.services.maintenance import MaintenanceService
 from backend.app.services.rules import ensure_default_rules
 from backend.app.services.staging import StagingArea
 from backend.app.util import utcnow
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # recovery assumes a single server process: run uvicorn without --workers
+    conn = connect(app.state.settings.db_path)
+    try:
+        MaintenanceService(conn, app.state.staging, app.state.settings, app.state.clock).run_startup()
+    finally:
+        conn.close()
+    yield
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    install_log_redaction()
 
     app = FastAPI(
         title="PDFGuard",
+        lifespan=lifespan,
         docs_url="/docs" if settings.enable_docs else None,
         redoc_url=None,
         openapi_url="/openapi.json" if settings.enable_docs else None,
@@ -41,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         conn.close()
     app.state.staging = StagingArea(settings.staging_dir)
     app.state.analysis_runner = AnalysisRunner(settings)
+    app.state.rate_limiter = RateLimiter()
 
     register_error_handlers(app)
     app.add_middleware(
@@ -50,4 +68,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(cases.router)
+    app.include_router(rules.router)
+    app.include_router(admin.router)
     return app

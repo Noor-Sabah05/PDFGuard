@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from collections.abc import Callable
 from enum import StrEnum
@@ -21,8 +22,14 @@ class AuditAction(StrEnum):
     CASE_RERUN = "case.rerun"
     CASE_DELETE = "case.delete"
     CASE_EXPORT = "case.export"
+    RULES_CHANGE = "rules.change"
+    AUDIT_VERIFY = "audit.verify"
+    USER_UPDATE = "user.update"
     USER_CREATE = "user.create"
     PASSWORD_RESET = "user.password_reset"
+    RATE_LIMITED = "ratelimit.blocked"
+    SYSTEM_RECOVERY = "system.recovery"
+    FILE_EXPIRED = "system.file_expired"
 
 
 class AuditService:
@@ -61,3 +68,37 @@ class AuditService:
             return self.repo.append(**fields)
         with transaction(self.conn):
             return self.repo.append(**fields)
+
+    def search(self, **filters) -> tuple[list[dict], int]:
+        events, total = self.repo.list(**filters)
+        return [event_view(event) for event in events], total
+
+    def verify(self, actor: dict, *, request_id: str | None = None, source_ip: str | None = None) -> dict:
+        result = self.repo.verify_chain()
+        self.record(
+            AuditAction.AUDIT_VERIFY,
+            "success" if result["ok"] else "failure",
+            actor=actor,
+            request_id=request_id,
+            source_ip=source_ip,
+            detail=result,
+        )
+        return result
+
+
+def event_view(event: dict) -> dict:
+    actor = None
+    if event["actor_id"]:
+        actor = {"id": event["actor_id"], "username": event["actor_username"], "role": event["actor_role"]}
+    return {
+        "id": event["id"],
+        "timestamp": event["ts"],
+        "actor": actor,
+        "action": event["action"],
+        "outcome": event["outcome"],
+        "target_type": event["target_type"],
+        "target_id": event["target_id"],
+        "request_id": event["request_id"],
+        "source_ip": event["source_ip"],
+        "detail": json.loads(event["detail_json"]),
+    }

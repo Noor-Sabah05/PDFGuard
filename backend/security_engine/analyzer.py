@@ -7,7 +7,9 @@ from backend.security_engine.indicators import detect_indicators
 from backend.security_engine.risk_score import calculate_risk
 
 
-def analyze_pdf(file_path):
+def analyze_pdf(file_path, rules=None):
+    """rules: optional {'weights': {...}, 'thresholds': {...}} overriding the default scoring rules."""
+    rules = rules or {}
     path = Path(file_path)
     validate_pdf(path)
     metadata = extract_metadata(path)
@@ -19,7 +21,7 @@ def analyze_pdf(file_path):
     if metadata['status'] == 'encrypted':
         return {'status': 'encrypted', 'sha256': digest.hexdigest(), 'metadata': metadata, 'indicators': [], 'risk': None, 'explanation': 'Encrypted PDF: content analysis was not completed.', 'recommended_action': 'Manual review; do not treat as safe.'}
     scan = detect_indicators(path)
-    risk = calculate_risk(scan['indicators'])
+    risk = calculate_risk(scan['indicators'], weights=rules.get('weights'), thresholds=rules.get('thresholds'))
     if scan['indicators']:
         explanation = 'Configured suspicious structures detected; review listed evidence.'
     else:

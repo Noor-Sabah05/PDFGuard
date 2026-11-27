@@ -116,10 +116,19 @@ class CaseRepository:
         return [dict(r) for r in rows]
 
     def begin_processing(self, case_id: str, now: int) -> bool:
-        """Atomically claims a case for analysis; False if it is missing, deleted or already processing."""
+        """Atomically claims a case for analysis; False if deleted, already processing or without a stored file."""
         cursor = self.conn.execute(
             "UPDATE cases SET status = 'processing', updated_at = ? "
-            "WHERE id = ? AND deleted_at IS NULL AND status != 'processing'",
+            "WHERE id = ? AND deleted_at IS NULL AND status != 'processing' AND staged_name IS NOT NULL",
+            (now, case_id),
+        )
+        return cursor.rowcount == 1
+
+    def release_staged(self, case_id: str, now: int) -> bool:
+        """Forgets the stored file unless an analysis holds the case, in which case it returns False."""
+        cursor = self.conn.execute(
+            "UPDATE cases SET staged_name = NULL, staged_expires_at = NULL, updated_at = ? "
+            "WHERE id = ? AND status != 'processing' AND staged_name IS NOT NULL",
             (now, case_id),
         )
         return cursor.rowcount == 1
@@ -138,8 +147,12 @@ class CaseRepository:
             by_severity[row["latest_severity"]] = row["n"]
         return {"total": sum(by_status.values()), "by_status": by_status, "by_severity": by_severity}
 
-    def fail_stuck_in_flight(self, now: int) -> int:
-        """Restart recovery: cases left queued/processing by a crash cannot still be running, so mark them failed."""
-        return self.conn.execute(
-            "UPDATE cases SET status = 'failed', updated_at = ? WHERE status IN ('queued', 'processing')", (now,)
-        ).rowcount
+    def list_in_flight(self) -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT * FROM cases WHERE status IN ('queued', 'processing') AND deleted_at IS NULL"
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def staged_references(self) -> list[tuple[str, str]]:
+        rows = self.conn.execute("SELECT id, staged_name FROM cases WHERE staged_name IS NOT NULL").fetchall()
+        return [(r["id"], r["staged_name"]) for r in rows]

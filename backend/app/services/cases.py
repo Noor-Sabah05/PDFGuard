@@ -131,10 +131,14 @@ class CaseService:
         meta = {"request_id": request_id, "source_ip": source_ip}
         if not case["staged_name"]:
             raise AppError(ErrorCode.CONFLICT)
-        outcome = self.runner.run(self.staging.path(case["staged_name"]))
-        if outcome.status in SUCCESS_STATUSES and outcome.result.get("sha256") != case["sha256"]:
+        rule = self.rules.get_current()
+        outcome = self.runner.run(
+            self.staging.path(case["staged_name"]),
+            rules={"weights": rule["weights"], "thresholds": rule["thresholds"]},
+        )
+        if outcome.status in SUCCESS_STATUSES and not self._matches(case, rule, outcome):
             outcome = AnalysisOutcome.from_reason("integrity_mismatch", outcome.latency_ms)
-        result = self._record(case, user, outcome, meta)
+        result = self._record(case, user, rule, outcome, meta)
         if outcome.status == "rejected":
             raise AppError(ErrorCode.ANALYSIS_REJECTED)
         if outcome.status == "failed":
@@ -218,11 +222,20 @@ class CaseService:
         )
         return SubmitResult(case=existing, result=self.results.get_latest(existing["id"]), duplicate=True)
 
-    def _record(self, case: dict, user: dict, outcome: AnalysisOutcome, meta: dict) -> dict:
+    @staticmethod
+    def _matches(case: dict, rule: dict, outcome: AnalysisOutcome) -> bool:
+        """The result must describe this exact file and be scored with the rule version we are about to record."""
+        if outcome.result.get("sha256") != case["sha256"]:
+            return False
+        risk = outcome.result.get("risk")
+        return risk is None or (
+            risk.get("rule_weights") == rule["weights"] and risk.get("thresholds") == rule["thresholds"]
+        )
+
+    def _record(self, case: dict, user: dict, rule: dict, outcome: AnalysisOutcome, meta: dict) -> dict:
         risk = outcome.result.get("risk") or {}
         now = self.clock()
         with transaction(self.conn):
-            rule = self.rules.get_current()
             result = self.results.add(
                 case_id=case["id"],
                 rule_version=rule["version"],

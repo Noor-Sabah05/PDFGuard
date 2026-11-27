@@ -4,6 +4,7 @@ import uuid
 from pathlib import Path
 
 NAME_PATTERN = re.compile(r"^[0-9a-f]{32}\.pdf$")
+FILE_PATTERN = re.compile(r"^[0-9a-f]{32}\.pdf(\.part)?$")
 
 
 class StagingArea:
@@ -29,3 +30,12 @@ class StagingArea:
     def discard(self, name: str) -> None:
         self.part_path(name).unlink(missing_ok=True)
         self.path(name).unlink(missing_ok=True)
+
+    def list_files(self) -> list[str]:
+        """Only files this class could have created; anything else in the directory is left alone."""
+        return sorted(p.name for p in self.directory.iterdir() if p.is_file() and FILE_PATTERN.match(p.name))
+
+    def remove_file(self, filename: str) -> None:
+        if not FILE_PATTERN.match(filename):
+            raise ValueError("invalid staged file name")
+        (self.directory / filename).unlink(missing_ok=True)

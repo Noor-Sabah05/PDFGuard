@@ -47,6 +47,11 @@ class Settings:
     analysis_timeout_seconds: int = 10
     analysis_memory_mb: int = 256
     analysis_wait_seconds: int = 15
+    rate_window_seconds: int = 5 * 60
+    rate_limit_login: int = 20
+    rate_limit_analysis: int = 30
+    rate_limit_export: int = 30
+    rate_limit_sensitive: int = 60
     cookie_secure: bool = False
     enable_docs: bool = False
     log_level: str = "INFO"
@@ -76,6 +81,11 @@ class Settings:
             analysis_timeout_seconds=_env_int("PDFGUARD_ANALYSIS_TIMEOUT_SECONDS", 10, 1, 60),
             analysis_memory_mb=_env_int("PDFGUARD_ANALYSIS_MEMORY_MB", 256, 64, 2048),
             analysis_wait_seconds=_env_int("PDFGUARD_ANALYSIS_WAIT_SECONDS", 15, 0, 60),
+            rate_window_seconds=_env_int("PDFGUARD_RATE_WINDOW_SECONDS", 5 * 60, 1, 24 * 3600),
+            rate_limit_login=_env_int("PDFGUARD_RATE_LIMIT_LOGIN", 20, 1, 10_000),
+            rate_limit_analysis=_env_int("PDFGUARD_RATE_LIMIT_ANALYSIS", 30, 1, 10_000),
+            rate_limit_export=_env_int("PDFGUARD_RATE_LIMIT_EXPORT", 30, 1, 10_000),
+            rate_limit_sensitive=_env_int("PDFGUARD_RATE_LIMIT_SENSITIVE", 60, 1, 10_000),
             cookie_secure=_env_bool("PDFGUARD_COOKIE_SECURE", False),
             enable_docs=_env_bool("PDFGUARD_ENABLE_DOCS", False),
             log_level=os.environ.get("PDFGUARD_LOG_LEVEL", "INFO").upper(),

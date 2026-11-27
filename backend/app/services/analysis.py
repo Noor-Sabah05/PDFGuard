@@ -22,6 +22,7 @@ FAILURE_REASONS = {
     "worker_error": ("failed", "The analysis worker failed before producing a result."),
     "integrity_mismatch": ("failed", "The analysed file did not match the stored upload."),
     "busy": ("failed", "Analysis capacity was exhausted. The file was not analysed."),
+    "interrupted": ("failed", "The analysis was interrupted by a restart before it finished."),
 }
 
 ENGINE_ERROR_REASONS = {
@@ -53,7 +54,7 @@ class AnalysisRunner:
         self._analyze = analyze
         self._gate = threading.BoundedSemaphore(settings.max_concurrent_analyses)
 
-    def run(self, path: Path) -> AnalysisOutcome:
+    def run(self, path: Path, rules: dict | None = None) -> AnalysisOutcome:
         started = time.monotonic()
         if not self._gate.acquire(timeout=self.settings.analysis_wait_seconds):
             return AnalysisOutcome.from_reason("busy")
@@ -62,6 +63,7 @@ class AnalysisRunner:
                 str(path),
                 timeout_seconds=self.settings.analysis_timeout_seconds,
                 memory_limit_mb=self.settings.analysis_memory_mb,
+                rules=rules,
             )
             reason = None
         except PDFValidationError:
