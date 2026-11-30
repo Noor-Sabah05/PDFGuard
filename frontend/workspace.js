@@ -1,4 +1,5 @@
 import { renderEvidence } from "./evidence.js";
+import { setupAdmin } from "./admin.js";
 
 const element = id => document.getElementById(id);
 const login = element("login");
@@ -98,6 +99,7 @@ let offset = 0;
 let listVersion = 0;
 
 function resetDashboard(next) {
+  resetAdmin(next);
   if (caseDialog.open) caseDialog.close();
   clearCase();
   ++listVersion;
@@ -293,6 +295,7 @@ async function caseAction(action) {
 
 for (const action of actions) element(action + "-case").addEventListener("click", () => caseAction(action));
 
+const resetAdmin = setupAdmin(request, () => show(null, "Your session ended. Sign in again."));
 retry.addEventListener("click", restore);
 window.addEventListener("pageshow", event => { if (event.persisted) restore(); });
 restore();
