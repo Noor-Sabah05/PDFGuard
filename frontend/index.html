@@ -9,7 +9,7 @@
 </head>
 <body>
   <header><span class="mark" aria-hidden="true">P</span><strong>PDFGuard</strong><span class="divider"></span> Triage workspace</header>
-  <main>
+  <main id="main">
     <section aria-labelledby="heading">
       <h1 id="heading">Triage workspace</h1>
       <p id="message" role="status">Checking your session…</p>
@@ -26,6 +26,33 @@
       </div>
       <button id="retry" type="button" hidden>Check session again</button>
     </section>
+    <div id="dashboard" hidden>
+      <dl class="metrics" aria-label="Case totals">
+        <div><dt>Total cases</dt><dd id="total">—</dd></div>
+        <div><dt>Completed</dt><dd id="completed">—</dd></div>
+        <div><dt>High severity</dt><dd id="high">—</dd></div>
+      </dl>
+      <section id="upload-panel" hidden>
+        <h2>Analyze a PDF</h2>
+        <form id="upload">
+          <label for="file">PDF file</label>
+          <div class="upload-row"><input id="file" name="file" type="file" accept=".pdf,application/pdf" required><button id="analyze">Analyze file</button></div>
+        </form>
+        <p id="upload-feedback" role="status"></p>
+      </section>
+      <section>
+        <h2>Case history</h2>
+        <form id="filters">
+          <label>Filename or SHA-256<input name="q" type="search" maxlength="100" placeholder="Search cases"></label>
+          <label>Status<select name="status"><option value="">All statuses</option><option>queued</option><option>processing</option><option>completed</option><option>encrypted</option><option>rejected</option><option>failed</option></select></label>
+          <label>Severity<select name="severity"><option value="">All severities</option><option>low</option><option>medium</option><option>high</option></select></label>
+          <button>Apply filters</button>
+        </form>
+        <p id="history-feedback" role="status"></p>
+        <div class="table-wrap"><table><caption>Cases, newest first</caption><thead><tr><th>File</th><th>Status</th><th>Severity</th><th>Score</th><th>Submitted</th></tr></thead><tbody id="rows"></tbody></table></div>
+        <div class="pages"><button id="previous" type="button">Previous</button><button id="next" type="button">Next</button></div>
+      </section>
+    </div>
   </main>
 </body>
 </html>

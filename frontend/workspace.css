@@ -20,3 +20,37 @@ button:disabled { opacity: .65; cursor: wait; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: .6rem 1rem; border-block: 1px solid #d8e2dc; padding-block: 1rem; }
 dd { margin: 0; overflow-wrap: anywhere; }
 [hidden] { display: none; }
+.signed-in { width: min(100% - 2rem, 70rem); margin: 2rem auto; }
+.signed-in section { padding: clamp(1rem, 3vw, 2rem); }
+.signed-in > section { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; }
+.signed-in #account, .signed-in #account dl { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.signed-in #account { margin-left: auto; }
+.signed-in #account dl { margin: 0; border: 0; }
+.signed-in #message { margin: 0; font-size: .9rem; }
+#dashboard { display: grid; gap: 1rem; margin-top: 1rem; }
+#dashboard[hidden] { display: none; }
+.metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; border: 0; margin: 0; padding: 0; }
+.metrics div { padding: 1rem; border: 1px solid #cddbd5; border-radius: .6rem; background: #fff; }
+.metrics dd { font-size: 1.8rem; font-weight: 650; }
+h2 { font-size: 1.3rem; margin: 0 0 1rem; }
+.upload-row, #filters { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; }
+.upload-row input, #filters label:first-child { flex: 1 1 15rem; min-width: 0; }
+#dashboard input, select { margin: 0; background: white; color: inherit; }
+#filters label { display: grid; gap: .3rem; }
+select { font: inherit; padding: .7rem; border: 1px solid #879e95; border-radius: .4rem; }
+#dashboard p { margin: 1rem 0 0; }
+#upload-feedback:empty { display: none; }
+.table-wrap { overflow-x: auto; margin-top: 1rem; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-size: .93rem; }
+caption { text-align: left; padding-bottom: .5rem; color: #425d59; }
+td, th { padding: .7rem; border-bottom: 1px solid #d8e2dc; }
+th { background: #eff4f2; }
+td:first-child { min-width: 9rem; overflow-wrap: anywhere; }
+.pages { display: flex; justify-content: end; gap: .5rem; margin-top: 1rem; }
+.pages button { background: #e4efea; color: #214f43; }
+@media (max-width: 40rem) {
+  .signed-in #account { margin-left: 0; }
+  .metrics { gap: .35rem; }
+  .metrics div { padding: .65rem; }
+  #filters label, #filters button { flex: 1 1 100%; }
+}
