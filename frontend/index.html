@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDFGuard · Triage workspace</title>
+  <link rel="stylesheet" href="workspace.css">
+  <script type="module" src="workspace.js"></script>
+</head>
+<body>
+  <header><span class="mark" aria-hidden="true">P</span><strong>PDFGuard</strong><span class="divider"></span> Triage workspace</header>
+  <main id="main">
+    <section aria-labelledby="heading">
+      <h1 id="heading">Triage workspace</h1>
+      <p id="message" role="status">Checking your session…</p>
+      <form id="login" hidden>
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" maxlength="64" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+        <button>Sign in</button>
+      </form>
+      <div id="account" hidden>
+        <dl><dt>Username</dt><dd id="identity"></dd><dt>Role</dt><dd id="role"></dd></dl>
+        <button id="logout" type="button">Sign out</button>
+      </div>
+      <button id="retry" type="button" hidden>Check session again</button>
+    </section>
+    <div id="dashboard" hidden>
+      <dl class="metrics" aria-label="Case totals">
+        <div><dt>Total cases</dt><dd id="total">—</dd></div>
+        <div><dt>Completed</dt><dd id="completed">—</dd></div>
+        <div><dt>High severity</dt><dd id="high">—</dd></div>
+      </dl>
+      <section id="upload-panel" hidden>
+        <h2>Analyze a PDF</h2>
+        <form id="upload">
+          <label for="file">PDF file</label>
+          <div class="upload-row"><input id="file" name="file" type="file" accept=".pdf,application/pdf" required><button id="analyze">Analyze file</button></div>
+        </form>
+        <p id="upload-feedback" role="status"></p>
+      </section>
+      <section>
+        <h2>Case history</h2>
+        <form id="filters">
+          <label>Filename or SHA-256<input name="q" type="search" maxlength="100" placeholder="Search cases"></label>
+          <label>Status<select name="status"><option value="">All statuses</option><option>queued</option><option>processing</option><option>completed</option><option>encrypted</option><option>rejected</option><option>failed</option></select></label>
+          <label>Severity<select name="severity"><option value="">All severities</option><option>low</option><option>medium</option><option>high</option></select></label>
+          <button>Apply filters</button>
+        </form>
+        <p id="history-feedback" role="status"></p>
+        <div class="table-wrap"><table><caption>Cases, newest first</caption><thead><tr><th>File</th><th>Status</th><th>Severity</th><th>Score</th><th>Submitted</th></tr></thead><tbody id="rows"></tbody></table></div>
+        <div class="pages"><button id="previous" type="button">Previous</button><button id="next" type="button">Next</button></div>
+      </section>
+      <section id="audit-panel" hidden aria-labelledby="audit-heading">
+        <h2 id="audit-heading">Audit log</h2>
+        <form id="audit-filters" class="admin-filters">
+          <label>Action<input name="action" maxlength="64" placeholder="e.g. case.export"></label>
+          <label>Outcome<select name="outcome"><option value="">All outcomes</option><option>success</option><option>denied</option><option>failure</option></select></label>
+          <button>Apply filters</button>
+          <button type="button" id="audit-verify">Verify audit chain</button>
+        </form>
+        <p id="verification" role="status"></p>
+        <p id="audit-status" role="status"></p>
+        <div class="table-wrap"><table><caption>Audit events, newest first</caption>
+          <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Outcome</th><th>Target</th><th>Details</th></tr></thead>
+          <tbody id="audit-events"></tbody></table></div>
+        <div class="pages"><button id="audit-prev" type="button">Previous</button><button id="audit-next" type="button">Next</button></div>
+      </section>
+      <section id="rules-panel" hidden aria-labelledby="rules-heading">
+        <h2 id="rules-heading">Scoring rules</h2>
+        <button id="rules-load" type="button">Reload rules</button>
+        <p id="rules-status" role="status"></p>
+        <form id="rules-edit" hidden>
+          <fieldset><legend>Indicator weights</legend><div id="rule-weights" class="rule-grid"></div></fieldset>
+          <fieldset><legend>Severity thresholds</legend><div id="rule-thresholds" class="rule-grid"></div></fieldset>
+          <label>Reason for change<input id="rule-reason" minlength="3" maxlength="200" required></label>
+          <button id="rule-save">Save new version</button>
+        </form>
+        <details><summary>Rule version history</summary><ol id="rule-history"></ol></details>
+      </section>
+    </div>
+  </main>
+  <dialog id="case-dialog" aria-labelledby="case-heading">
+    <div class="case-header">
+      <div><small>Case evidence</small><h2 id="case-heading"></h2></div>
+      <form method="dialog"><button autofocus>Close</button></form>
+    </div>
+    <p id="case-feedback" role="status"></p>
+    <div id="case-details"></div>
+    <div class="case-actions">
+      <button type="button" id="export-case" hidden>Export JSON</button>
+      <button type="button" id="rerun-case" hidden>Rerun analysis</button>
+      <button type="button" id="delete-case" hidden>Delete case</button>
+    </div>
+  </dialog>
+</body>
+</html>
