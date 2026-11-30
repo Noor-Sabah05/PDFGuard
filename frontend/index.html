@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDFGuard · Triage workspace</title>
+  <link rel="stylesheet" href="workspace.css">
+  <script type="module" src="workspace.js"></script>
+</head>
+<body>
+  <header><span class="mark" aria-hidden="true">P</span><strong>PDFGuard</strong><span class="divider"></span> Triage workspace</header>
+  <main>
+    <section aria-labelledby="heading">
+      <h1 id="heading">Triage workspace</h1>
+      <p id="message" role="status">Checking your session…</p>
+      <form id="login" hidden>
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" maxlength="64" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+        <button>Sign in</button>
+      </form>
+      <div id="account" hidden>
+        <dl><dt>Username</dt><dd id="identity"></dd><dt>Role</dt><dd id="role"></dd></dl>
+        <button id="logout" type="button">Sign out</button>
+      </div>
+      <button id="retry" type="button" hidden>Check session again</button>
+    </section>
+  </main>
+</body>
+</html>
