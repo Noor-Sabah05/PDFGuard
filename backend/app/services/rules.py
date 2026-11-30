@@ -15,18 +15,27 @@ MAX_WEIGHT = 100
 
 
 def ensure_default_rules(conn: sqlite3.Connection, clock: Callable[[], int] = utcnow) -> None:
-    """Seeds rule version 1 from the engine defaults so every result can reference a rule version."""
+    """Append new engine defaults once, retaining old versions and local customizations."""
     repo = RuleConfigRepository(conn)
-    if repo.get_current() is not None:
-        return
     with transaction(conn):
-        if repo.get_current() is None:
+        current = repo.get_current()
+        if current is None:
             repo.create_version(
-                weights=dict(RULE_WEIGHTS),
-                thresholds=dict(THRESHOLDS),
-                reason="Initial rule set from the security engine",
-                created_by=None,
-                now=clock(),
+                weights=dict(RULE_WEIGHTS), thresholds=dict(THRESHOLDS),
+                reason="Initial rule set from the security engine", created_by=None, now=clock(),
+            )
+            return
+        additions = {k: v for k, v in RULE_WEIGHTS.items() if k not in current["weights"]}
+        if additions:
+            reason = "Added engine rules: " + ", ".join(sorted(additions))
+            created = repo.create_version(
+                weights={**current["weights"], **additions}, thresholds=current["thresholds"],
+                reason=reason, created_by=None, now=clock(),
+            )
+            AuditService(conn, clock).record(
+                AuditAction.RULES_CHANGE, "success", target_type="rules", target_id=str(created["version"]),
+                detail={"from_version": current["version"], "to_version": created["version"],
+                        "changes": rule_changes(current, created["weights"], created["thresholds"]), "reason": reason},
             )
 
 

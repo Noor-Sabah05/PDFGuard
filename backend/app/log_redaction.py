@@ -8,6 +8,7 @@ REDACTED = "[REDACTED]"
 LOGGERS = ("uvicorn.access", "uvicorn.error", "pdfguard.errors", "pdfguard.maintenance")
 
 _PATTERNS = (
+    (re.compile(r"(?i)(\bauthorization\s*[:=]\s*)(?:bearer|basic)\s+[^\s,;\x22\x27]+"), rf"\1{REDACTED}"),
     (re.compile(r"(pdfguard_session=)[^;\s\"']+"), rf"\1{REDACTED}"),
     (re.compile(r"scrypt\$[A-Za-z0-9+/=$]+"), REDACTED),
     (

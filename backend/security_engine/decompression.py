@@ -6,8 +6,25 @@ Flate data. Unsupported filters must be rejected, not decoded implicitly.
 """
 import zlib
 
+from pypdf import Configuration
+
 MAX_DECOMPRESSED_BYTES = 2 * 1024 * 1024
 MAX_COMPRESSION_RATIO = 100
+
+
+# Apply the library's limits while reading metadata, xrefs and object streams.
+PARSER_LIMITS = Configuration(
+    zlib_maximum_output_length=MAX_DECOMPRESSED_BYTES,
+    lzw_maximum_output_length=MAX_DECOMPRESSED_BYTES,
+    run_length_maximum_output_length=MAX_DECOMPRESSED_BYTES,
+    brotli_maximum_output_length=MAX_DECOMPRESSED_BYTES,
+    jbig2_maximum_output_length=MAX_DECOMPRESSED_BYTES,
+    array_based_stream_maximum_output_length=MAX_DECOMPRESSED_BYTES,
+    stream_decoding_work_maximum_length=MAX_DECOMPRESSED_BYTES,
+    image_maximum_buffer_size=MAX_DECOMPRESSED_BYTES,
+    jbig2dec_binary=None,
+    disable_legacy_handling=True,
+)
 
 
 class DecompressionLimitError(ValueError):

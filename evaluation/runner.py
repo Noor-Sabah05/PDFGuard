@@ -14,6 +14,9 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from pypdf import apply_configuration
+from pypdf.errors import LimitReachedError
+from pypdf.generic import DecodedStreamObject
 
 from backend.app.config import REPO_ROOT, Settings
 from backend.app.db.connection import connect
@@ -23,7 +26,7 @@ from backend.app.services.analysis import AnalysisRunner
 from backend.app.services.case_queries import canonical_json
 from backend.app.services.users import UserService
 from backend.app.util import utcnow
-from backend.security_engine.decompression import DecompressionLimitError, bounded_flate_decode
+from backend.security_engine.decompression import DecompressionLimitError, PARSER_LIMITS, bounded_flate_decode
 from backend.security_engine.risk_score import ENGINE_VERSION, RULE_WEIGHTS, THRESHOLDS
 from evaluation.corpus import build_corpus, encrypted_pdf, flate_stream, raw_pdf
 
@@ -205,14 +208,11 @@ def run_corpus(system: System, ev: Evaluation, repeats: int) -> dict:
         actual = f"indicators {sorted(found)}, severity {result['severity']}, score {result['risk_score']}"
         matches = found == doc.expected_indicators and result["severity"] == doc.expected_severity
         extra = {
-            "evidence": f"sha256 {body['case']['sha256'][:16]}; " + (doc.gap or result["explanation"]),
+            "evidence": f"sha256 {body['case']['sha256'][:16]}; " + result["explanation"],
             "latency_ms": result["latency_ms"],
         }
         given = f"{doc.label} fixture"
-        if doc.gap and not matches:
-            ev.gap(doc.id, spec_case, "FR-3 FR-4", doc.title, given, expected, actual, **extra)
-        else:
-            ev.check(doc.id, spec_case, "FR-3 FR-4", doc.title, given, expected, actual, matches, **extra)
+        ev.check(doc.id, spec_case, "FR-3 FR-4", doc.title, given, expected, actual, matches, **extra)
     return {
         "accuracy": accuracy(outcomes),
         "latency": {"engine": latency_stats(engine_ms), "upload_or_rerun_request": latency_stats(request_ms)},
@@ -362,16 +362,23 @@ def run_decompression(system: System, ev: Evaluation) -> None:
         latency_ms=elapsed,
         linked_test="tests/test_decompression.py",
     )
-    ev.gap(
-        "T3-LIM",
-        "T3",
-        "FR-1",
-        "No hard cap inside the PDF library",
-        "compressed object streams parsed internally by pypdf",
-        "hard decompression limit for every stream type",
-        "only time and sampled-memory limits on the worker process",
-        evidence="docs/security_engine.md states this boundary",
-    )
+    # Exercise pypdf itself with ordinary in-memory data: a short stream succeeds
+    # and a stream one byte beyond the configured decoder budget is refused.
+    with apply_configuration(PARSER_LIMITS):
+        sample = DecodedStreamObject()
+        sample.set_data(b"training sample")
+        small_ok = sample.flate_encode().get_data() == b"training sample"
+        sample.set_data(b" " * (PARSER_LIMITS.zlib_maximum_output_length + 1))
+        try:
+            sample.flate_encode().get_data()
+            refused = False
+        except LimitReachedError:
+            refused = True
+    ev.check("T3-04", "T3", "FR-1", "Internal Flate decoder limit",
+             "in-memory pypdf streams below and above the parser budget",
+             "small stream accepted, over-budget stream refused",
+             f"small accepted {small_ok}, excess refused {refused}", small_ok and refused,
+             evidence=f"pypdf Flate output limit {PARSER_LIMITS.zlib_maximum_output_length} bytes")
 
 
 def run_sandbox(system: System, ev: Evaluation) -> None:
@@ -440,16 +447,16 @@ def run_sandbox(system: System, ev: Evaluation) -> None:
         response.json()["case"]["filename"] == "outside.pdf" and not escaped and names_ok,
         linked_test="tests/api/test_api_upload.py::test_filenames_are_display_only_and_never_reach_the_filesystem",
     )
-    ev.gap(
-        "T5-LIM",
-        "T5",
-        "FR-1",
-        "Process isolation is not an OS sandbox",
-        "hostile file exploiting the parser itself",
-        "operating-system level confinement",
-        "separate child process with time and memory monitoring only",
-        evidence="docs/security_engine.md states this boundary",
-    )
+    if platform.system() == "Darwin":
+        ev.check("T5-05", "T5", "FR-1", "macOS confined parser",
+                 "valid PDF uploaded after timeout test",
+                 "parser completes after installing the required computation-only profile",
+                 f"HTTP {healthy}", healthy == 201,
+                 linked_test="tests/test_security_additional.py::test_mac_worker_denies_file_access_and_loopback")
+    else:
+        ev.gap("T5-LIM", "T5", "FR-1", "Operating-system confinement",
+               "parser running outside macOS", "OS-level confinement",
+               "process isolation with time and memory watchdog only")
 
 
 def run_final(system: System, ev: Evaluation) -> None:
@@ -725,7 +732,7 @@ def run_security(system: System, limited: System, ev: Evaluation) -> None:
 
 def git_commit() -> str:
     try:
-        command = ["git", "rev-parse", "--short", "HEAD"]
+        command = ["git", "describe", "--always", "--dirty", "--abbrev=7"]
         return subprocess.run(command, cwd=REPO_ROOT, capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return "unknown"

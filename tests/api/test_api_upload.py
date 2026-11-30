@@ -49,6 +49,20 @@ def test_real_engine_scores_each_fixture(analyst, kind, severity, indicators):
     assert body["result"]["explanation"] and body["result"]["recommended_action"]
 
 
+@pytest.mark.parametrize("kind, score, guidance", [
+    ("attachment", 20, "Review the listed findings"),
+    ("benign", 0, "Follow standard precautions"),
+])
+def test_low_risk_guidance_matches_evidence_in_case_and_export(analyst, kind, score, guidance):
+    session, csrf = analyst
+    body = post_pdf(session, csrf, build_pdf(kind)).json()
+    report = session.get(f"/cases/{body['case']['id']}/export").json()
+    for result in (body["result"], report["analysis"]):
+        assert result["severity"] == "low" and result["risk_score"] == score
+        assert bool(result["indicators"]) == (kind == "attachment")
+        assert guidance in result["recommended_action"]
+
+
 def test_indicator_evidence_and_score_reasons_are_explained(analyst):
     session, csrf = analyst
     result = post_pdf(session, csrf, build_pdf("javascript")).json()["result"]
@@ -57,7 +71,7 @@ def test_indicator_evidence_and_score_reasons_are_explained(analyst):
     assert by_indicator["/JavaScript"]["location"] and by_indicator["/JavaScript"]["reason"]
     reasons = {item["rule_id"]: item["weight"] for item in result["reasons"]}
     assert reasons["PDF-JAVASCRIPT"] == 25 and reasons["PDF-OPENACTION"] == 25
-    assert result["rule_version"] == 1 and result["engine_version"] == "1.0"
+    assert result["rule_version"] == 1 and result["engine_version"] == "1.1"
 
 
 def test_encrypted_pdf_is_never_rated_low(analyst):

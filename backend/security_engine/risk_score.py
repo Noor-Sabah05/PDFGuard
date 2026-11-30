@@ -1,9 +1,9 @@
 """Explainable, deterministic heuristic scores. Not malware probabilities."""
 RULE_WEIGHTS = {
     '/JavaScript': 25, '/JS': 20, '/Launch': 45, '/OpenAction': 25,
-    '/EmbeddedFile': 20, '/AA': 20, '/RichMedia': 20, '/XFA': 10,
+    '/EmbeddedFile': 20, '/AA': 20, '/RichMedia': 20, '/XFA': 10, '/SubmitForm': 30,
 }
-ENGINE_VERSION = '1.0'
+ENGINE_VERSION = '1.1'
 THRESHOLDS = {'medium': 30, 'high': 70}
 
 

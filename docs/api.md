@@ -1,18 +1,14 @@
 # PDFGuard API reference
 
-Base address in local use: `http://localhost:8000`. Bodies are JSON unless stated. Times are Unix seconds (UTC).
+Base address in local use: `http://127.0.0.1:8001`. Bodies are JSON unless stated. Times are Unix seconds (UTC).
 
 ## Connect a web page
 
-**Served by the backend (recommended).** Put the files in a `frontend/` folder at the repository root with an `index.html`, restart, and open `http://localhost:8000/ui/`. Use separate `.js` and `.css` files: inline scripts, inline styles and third-party hosts are blocked. Call the API with relative paths such as `fetch('/cases')`.
+The integrated app serves [the workspace](http://127.0.0.1:8001/ui/) from the same origin as the API. The browser sends the session cookie automatically.
 
-**Separate dev server.** Allow its exact origin before starting the backend, and send requests with `credentials: 'include'`. Use `localhost` for both addresses, otherwise the session cookie is not sent.
+For a separate local development frontend, set its exact origin before starting the server, for example `export PDFGUARD_CORS_ORIGINS=http://127.0.0.1:3000`, and send requests with `credentials: 'include'`.
 
-```powershell
-$env:PDFGUARD_CORS_ORIGINS = "http://localhost:3000"
-```
-
-**No page yet.** Set `$env:PDFGUARD_ENABLE_DOCS = "1"`, start the server and open `http://localhost:8000/docs`. Sign in with `POST /auth/login`, then paste `csrf_token` under **Authorize**. This page needs internet access, so leave it off outside local testing.
+To use Swagger UI for account administration, set `export PDFGUARD_ENABLE_DOCS=1` before starting the server, open [API docs](http://127.0.0.1:8001/docs), sign in using `POST /auth/login`, then enter the returned `csrf_token` under **Authorize**. The docs page loads its UI assets from the internet. The regular workspace works locally.
 
 ## Authentication
 
@@ -104,7 +100,7 @@ Result:
  "indicators": [{"indicator": "/OpenAction", "location": "trailer//Root//OpenAction",
                  "reason": "Document-open action detected"}],
  "metadata": {"status": "completed", "encrypted": false, "pages": 1, "author": "", "title": ""},
- "rule_version": 1, "engine_version": "1.0", "thresholds": {"medium": 30, "high": 70},
+ "rule_version": 1, "engine_version": "1.1", "thresholds": {"medium": 30, "high": 70},
  "latency_ms": 467, "created_at": 1795763396}
 ```
 

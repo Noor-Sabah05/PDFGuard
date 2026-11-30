@@ -2,12 +2,12 @@
 
 An administrator manages users and scoring rules, and reviews the audit log. Admins can also do everything an analyst can.
 
-There is no web page for these tasks yet. Use `/docs` (see [connecting](api.md#connect-a-web-page)) or any API client. Request details are in the [API reference](api.md).
+Sign in as `admin` at the [local workspace](http://127.0.0.1:8001/ui/). Use **Audit log** and **Scoring rules** on the dashboard. User listing, role changes and disabling accounts are available through the [admin API](api.md#administration-admin-only).
 
-## First administrator
+## First administrator on a fresh database
 
-```powershell
-.\.venv\Scripts\python.exe -m backend.app.cli create-user --username admin --role admin
+```bash
+./.venv/bin/python -m backend.app.cli create-user --username admin --role admin
 ```
 
 Keep at least two administrator accounts, so that one can recover the other.
@@ -16,7 +16,7 @@ Keep at least two administrator accounts, so that one can recover the other.
 
 Run **one** server process, without `--workers` or `--reload`. The database and uploaded files are kept in `data/`.
 
-Settings are optional environment variables, read at startup.
+Use the startup command in the [README](../README.md). This laptop serves the UI on port 8001. Settings are optional environment variables, read at startup.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -62,15 +62,19 @@ Disabling a user ends their sessions immediately. You cannot change or disable y
 
 ## Scoring rules
 
+Edit the weights or thresholds, enter a reason, select **Save new version** and confirm. Open a case and choose **Rerun analysis** to compare its history. The equivalent API calls are below.
+
 1. `GET /rules` shows the current weights and thresholds.
 2. `PUT /rules?confirm=true` with a `reason` and only the values to change.
 3. Re-run a case (`POST /cases/{id}/rerun`) to see the effect.
 
-Each change creates a new version. Earlier results keep the version that scored them. There is no undo: to revert, send the old values as a new change.
+Engine upgrades append any newly introduced rules and audit the added defaults. Each change creates a new version. Earlier results keep the version that scored them. There is no undo: to revert, send the old values as a new change.
 
 Lowering weights or raising thresholds makes the system less strict. Record why in `reason`.
 
 ## Audit log
+
+Filter by action or outcome on the dashboard. Select **Verify audit chain** to check consistency of the stored entries. A local database administrator with full file access can rewrite the chain, so preserve a separate trusted backup.
 
 - `GET /admin/audit` lists events. Filter by `action`, `outcome`, `actor_id`, `since`, `until`.
 - `POST /admin/audit/verify` checks that entries have not been edited or removed.
@@ -93,7 +97,7 @@ If `verify` returns `"ok": false`, stop the server, copy `data/` as evidence, an
 | Situation | Action |
 |---|---|
 | A user forgot their password or is locked out | Reset it as above, or wait 15 minutes for the lock to expire |
-| No admin can sign in | On the server: `.\.venv\Scripts\python.exe -m backend.app.cli reset-password --username admin` |
+| No admin can sign in | On the server: `./.venv/bin/python -m backend.app.cli reset-password --username admin` |
 | Server stopped during an analysis | Start it again. The case is marked `failed`; re-run it |
 | Case is `failed` | Re-run it. If it keeps failing, treat the file as untrusted |
 | Database backup | Stop the server and copy `data/` |
@@ -105,7 +109,7 @@ Uploaded files are removed after 7 days, and immediately when a case is deleted 
 ## Handling results
 
 - `high` or `medium`: review before releasing the file to anyone.
-- `low`: no rule matched. This is not proof of safety.
+- `low`: the score is below the configured medium threshold. Check the findings even when the score is low.
 - `encrypted`: contents were not analysed. Review manually.
 - `rejected` or `failed`: treat as untrusted.
 

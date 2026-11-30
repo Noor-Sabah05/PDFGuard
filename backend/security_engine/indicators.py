@@ -4,8 +4,9 @@ All reachable objects and xref-listed indirect objects are considered (within
 limits). Unsupported/corrupt structures fail closed, rather than claiming low risk.
 """
 from pathlib import Path
-from pypdf import PdfReader
+from pypdf import PdfReader, apply_configuration
 from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject
+from backend.security_engine.decompression import PARSER_LIMITS
 from backend.security_engine.validation import validate_pdf
 
 INDICATORS = {
@@ -16,6 +17,7 @@ INDICATORS = {
     '/EmbeddedFile': 'Embedded file stream detected',
     '/AA': 'Additional automatic actions present',
     '/RichMedia': 'Rich-media content detected',
+    '/SubmitForm': 'Form submission action detected',
     '/XFA': 'XFA form content detected',
 }
 MAX_OBJECTS = 10000
@@ -23,7 +25,7 @@ MAX_DEPTH = 30
 MAX_FINDINGS = 2000
 
 
-def _analyze_reader(reader):
+def inspect_objects(reader):
     findings, visited, active = [], set(), set()
     inspected = 0
     seen_finding = set()
@@ -64,8 +66,10 @@ def _analyze_reader(reader):
                     loc = f'{location}/{key_name}'
                     if key_name in INDICATORS:
                         finding(key_name, loc)
-                    if key_name == '/S' and str(value) in ('/Launch', '/JavaScript'):
+                    if key_name == '/S' and value in ('/Launch', '/JavaScript', '/SubmitForm'):
                         finding(str(value), loc)
+                    if key_name == '/Subtype' and value == '/RichMedia':
+                        finding('/RichMedia', loc)
                     if key_name == '/Type' and str(value) == '/EmbeddedFile':
                         finding('/EmbeddedFile', loc)
                     if isinstance(value, (DictionaryObject, ArrayObject, IndirectObject)):
@@ -89,6 +93,7 @@ def _analyze_reader(reader):
     return {'status': 'completed', 'indicators': findings, 'objects_inspected': inspected}
 
 
+@apply_configuration(PARSER_LIMITS)
 def detect_indicators(file_path):
     path = Path(file_path)
     validate_pdf(path)
@@ -96,7 +101,7 @@ def detect_indicators(file_path):
         reader = PdfReader(str(path), strict=True)
         if reader.is_encrypted:
             return {'status': 'encrypted', 'indicators': [], 'objects_inspected': 0}
-        return _analyze_reader(reader)
+        return inspect_objects(reader)
     except ValueError:
         raise
     except Exception:

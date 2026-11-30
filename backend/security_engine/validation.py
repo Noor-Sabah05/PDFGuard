@@ -27,3 +27,12 @@ def validate_pdf(file_path):
     if len(header) < 8 or header[:5] != b'%PDF-' or header[5:6] not in b'0123456789' or header[6:7] != b'.' or header[7:8] not in b'0123456789':
         raise PDFValidationError('Invalid PDF signature or version')
     return {'valid': True, 'file_size': size, 'file_type': 'application/pdf', 'filename': path.name}
+
+
+def read_pdf_bytes(file_path):
+    validate_pdf(file_path)
+    with Path(file_path).open('rb') as source:
+        data = source.read(MAX_FILE_SIZE + 1)
+    if len(data) > MAX_FILE_SIZE:
+        raise PDFValidationError('PDF exceeds 10 MB limit')
+    return data

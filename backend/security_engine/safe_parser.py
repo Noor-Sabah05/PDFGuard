@@ -1,32 +1,46 @@
-"""Process-isolated PDF analysis for Windows/Linux/macOS.
-
-Not a full sandbox. Deploy only against trusted training fixtures unless operating
-system sandboxing, filesystem access restrictions and secure staging are added.
-No stream decoding is requested by the security engine.
-"""
+"""Run the parser under a time and RSS watchdog with a bounded JSON reply."""
+import codecs
+import json
+import logging
 import multiprocessing as mp
 import time
 from pathlib import Path
+
 import psutil
-from backend.security_engine.validation import validate_pdf
+
+from backend.security_engine.confinement import confine_worker
+from backend.security_engine.validation import read_pdf_bytes, validate_pdf
+
+MAX_RESULT_BYTES = 4 * 1024 * 1024
 
 
 class SafeParserError(Exception):
     pass
 
 
-def _worker(file_path, connection, rules=None):
+def _worker(file_path, buffer, length, rules):
+    from backend.security_engine.analyzer import analyze_bytes
+
+    # Parser diagnostics may contain untrusted document strings. The API audits outcomes.
+    logging.disable(logging.CRITICAL)
+    data = read_pdf_bytes(file_path)
+    # Lazy imports from the standard library must finish before filesystem access ends.
+    for encoding in ("utf-16-be", "utf-16-le", "utf-8", "latin-1", "charmap"):
+        codecs.lookup(encoding)
     try:
-        from backend.security_engine.analyzer import analyze_pdf
-        result = analyze_pdf(file_path, rules)
-        connection.send(('success', result))
+        confine_worker()
     except Exception:
-        try:
-            connection.send(('error', 'PDF analysis failed'))
-        except (OSError, EOFError, BrokenPipeError):
-            pass
-    finally:
-        connection.close()
+        length.value = -2
+        return
+    try:
+        result = analyze_bytes(data, rules)
+        payload = json.dumps(result, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+        if len(payload) > len(buffer):
+            raise ValueError("Analysis evidence exceeds reply limit")
+        memoryview(buffer).cast("B")[:len(payload)] = payload
+        length.value = len(payload)
+    except Exception:
+        length.value = -1
 
 
 def safe_analyze_pdf(file_path, timeout_seconds=10, memory_limit_mb=256, rules=None):
@@ -39,50 +53,42 @@ def safe_analyze_pdf(file_path, timeout_seconds=10, memory_limit_mb=256, rules=N
     path = Path(file_path)
     validate_pdf(path)
     ctx = mp.get_context('spawn')
-    parent, child = ctx.Pipe(duplex=False)
-    process = ctx.Process(target=_worker, args=(str(path.resolve()), child, rules))
-    process.daemon = True
+    buffer = ctx.RawArray('B', MAX_RESULT_BYTES)
+    length = ctx.RawValue('i', 0)
+    process = ctx.Process(target=_worker, args=(str(path.resolve()), buffer, length, rules), daemon=True)
+    process.start()
     try:
-        process.start()
-        child.close()
         deadline = time.monotonic() + timeout_seconds
         budget = memory_limit_mb * 1024 * 1024
-        while time.monotonic() < deadline:
-            if parent.poll(0.025):
-                try:
-                    status, result = parent.recv()
-                except (EOFError, OSError):
-                    raise SafeParserError('PDF analyzer returned no result') from None
-                if status == 'success':
-                    return result
-                raise SafeParserError('PDF analysis failed')
-            if not process.is_alive():
-                break
+        while process.is_alive():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise SafeParserError('PDF analysis timed out')
             try:
-                worker = psutil.Process(process.pid)
-                if worker.memory_info().rss > budget:
+                if psutil.Process(process.pid).memory_info().rss > budget:
                     raise SafeParserError('PDF analysis memory limit exceeded')
             except psutil.NoSuchProcess:
                 pass
             except psutil.Error:
                 raise SafeParserError('Unable to monitor analysis process') from None
-        if parent.poll(0.2):
-            try:
-                status, result = parent.recv()
-            except (EOFError, OSError):
-                raise SafeParserError('PDF analyzer returned no result') from None
-            if status == 'success':
-                return result
+            process.join(min(0.025, remaining))
+
+        if length.value == -2:
+            raise SafeParserError('Parser confinement unavailable')
+        if process.exitcode or not 0 < length.value <= MAX_RESULT_BYTES:
             raise SafeParserError('PDF analysis failed')
-        if process.is_alive():
-            raise SafeParserError('PDF analysis timed out')
-        raise SafeParserError('PDF analyzer exited without a result')
+        try:
+            result = json.loads(bytes(memoryview(buffer).cast("B")[:length.value]))
+        except (ValueError, RecursionError):
+            raise SafeParserError('PDF analysis failed') from None
+        if not isinstance(result, dict):
+            raise SafeParserError('PDF analysis failed')
+        return result
     finally:
         if process.is_alive():
             process.terminate()
             process.join(timeout=1)
             if process.is_alive():
                 process.kill()
-        process.join(timeout=1) if process.pid is not None else None
-        parent.close()
-        child.close()
+        process.join()
+        process.close()

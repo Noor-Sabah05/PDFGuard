@@ -49,3 +49,34 @@ def test_finding_evidence_location(tmp_path):
     w.write(f)
     result = detect_indicators(f)
     assert any(hit['indicator'] == '/Launch' and hit['location'] for hit in result['indicators'])
+
+
+def test_mac_worker_denies_file_access_and_loopback(tmp_path):
+    import subprocess
+    import sys
+
+    if sys.platform != "darwin":
+        pytest.skip("macOS worker profile")
+    marker = tmp_path / "marker"
+    marker.write_text("training fixture")
+    program = """
+import socket
+import sys
+from pathlib import Path
+from backend.security_engine.confinement import confine_worker
+marker = Path(sys.argv[1])
+listener = socket.socket()
+listener.bind(("127.0.0.1", 0))
+listener.listen(1)
+address = listener.getsockname()
+client = socket.socket()
+confine_worker()
+for operation in (marker.read_bytes, lambda: marker.write_bytes(b'x'), lambda: client.connect(address)):
+    try:
+        operation()
+    except PermissionError:
+        continue
+    raise RuntimeError('Worker unexpectedly permitted a restricted operation')
+"""
+    subprocess.run([sys.executable, "-c", program, str(marker)], check=True, timeout=10)
+    assert marker.read_text() == "training fixture"

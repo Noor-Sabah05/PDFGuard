@@ -232,6 +232,8 @@ def test_a_running_server_also_purges_expired_files(engine, alice, conn, setting
         ("login failed password=hunter2", "hunter2"),
         ('body {"password": "two words here"}', "two words here"),
         ("csrf_token: abc123def", "abc123def"),
+        ("Authorization: Bearer training-token", "training-token"),
+        ("authorization=Basic dHJhaW5pbmc=", "dHJhaW5pbmc="),
         ("Cookie: pdfguard_session=Zm9vYmFy; other=1", "Zm9vYmFy"),
         ("stored scrypt$32768$8$1$c2FsdA==$aGFzaA== for user", "c2FsdA=="),
         ("GET /x?api_key=k-999&page=2", "k-999"),

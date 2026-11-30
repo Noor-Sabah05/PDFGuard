@@ -1,6 +1,8 @@
 """Step 2: schema, pragmas, and the database-level guarantees (append-only / immutable tables)."""
 
+import os
 import sqlite3
+import stat
 
 import pytest
 
@@ -30,6 +32,13 @@ def test_connection_enforces_foreign_keys(conn):
             "INSERT INTO sessions (token_hash, user_id, csrf_token, created_at, last_seen_at, expires_at) "
             "VALUES ('h', 'no-such-user', 'c', 1, 1, 2)"
         )
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+def test_private_database_and_staging_permissions(settings, conn):
+    assert stat.S_IMODE(settings.db_path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(settings.staging_dir.stat().st_mode) == 0o700
+    assert stat.S_IMODE(settings.data_dir.stat().st_mode) == 0o700
 
 
 def test_init_is_idempotent_and_keeps_data(settings, conn):

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from backend.app.repository.rules import RuleConfigRepository
+from backend.app.services.rules import ensure_default_rules
 from backend.security_engine.analyzer import analyze_pdf
 from backend.security_engine.risk_score import RULE_WEIGHTS, THRESHOLDS, calculate_risk
 from backend.security_engine.safe_parser import safe_analyze_pdf
@@ -241,3 +242,17 @@ def test_result_scored_with_different_rules_than_recorded_is_rejected(world, con
     assert response.status_code == 503
     stored = conn.execute("SELECT rule_version, result_json FROM analysis_results").fetchone()
     assert stored["rule_version"] == 2 and json.loads(stored["result_json"])["reason"] == "integrity_mismatch"
+
+def test_upgrade_appends_missing_rules_once_and_preserves_custom_weights(conn):
+    repo = RuleConfigRepository(conn)
+    old_weights = {name: 0 for name in RULE_WEIGHTS if name != "/SubmitForm"}
+    old = repo.create_version(weights=old_weights, thresholds={"medium": 12, "high": 81},
+                              reason="Previous installation", created_by=None, now=1)
+    ensure_default_rules(conn)
+    ensure_default_rules(conn)
+    current = repo.get_current()
+    assert current["version"] == old["version"] + 1
+    assert current["weights"] == {**old_weights, "/SubmitForm": 30}
+    assert current["thresholds"] == old["thresholds"]
+    assert repo.get(old["version"]) == old
+    assert len(audit_events(conn, "rules.change")) == 1
