@@ -36,4 +36,15 @@ Run the tests:
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
+### Browser integration test
+
+With Google Chrome installed, run this from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install playwright
+.\.venv\Scripts\python.exe -m pytest -v tests/browser/workspace_flow.py --junitxml=reports/browser-results.xml
+```
+
+The test starts a local server on a free port with a temporary database, three test accounts, and a generated one-page PDF. It exercises upload, duplicate and invalid input, keyboard access to evidence, JSON download, viewer denial, audit verification, a rule change, rerun history, and loss of the session at a 390-pixel viewport. The XML file records the actual outcome for the rubric.
+
 More: [API](docs/api.md) · [database](docs/database.md) · [admin guide](docs/admin_guide.md) · [threat model](docs/threat_model.md)
