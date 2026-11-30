@@ -1,3 +1,5 @@
+import { renderEvidence } from "./evidence.js";
+
 const element = id => document.getElementById(id);
 const login = element("login");
 const account = element("account");
@@ -6,16 +8,16 @@ const message = element("message");
 let session = null;
 let revision = 0;
 
-async function request(path, options = {}) {
+async function request(path, options = {}, download = false) {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-store", ...options });
-  const payload = await response.json();
   if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
     const error = new Error(payload.error?.message || "Request failed. Please try again.");
     error.status = response.status;
     error.code = payload.error?.code;
     throw error;
   }
-  return payload;
+  return download ? response.blob() : response.json();
 }
 
 function show(next, feedback) {
@@ -96,6 +98,8 @@ let offset = 0;
 let listVersion = 0;
 
 function resetDashboard(next) {
+  if (caseDialog.open) caseDialog.close();
+  clearCase();
   ++listVersion;
   applied = new URLSearchParams();
   offset = 0;
@@ -116,7 +120,12 @@ function resetDashboard(next) {
 function rowFor(item) {
   const row = document.createElement("tr");
   const submitted = new Date(item.created_at * 1000).toLocaleString();
-  for (const value of [item.filename, item.status, item.severity ?? "Unscored", item.risk_score ?? "—", submitted]) {
+  const link = document.createElement("button");
+  link.className = "case-link";
+  link.textContent = item.filename;
+  link.addEventListener("click", () => openCase(item));
+  row.insertCell().append(link);
+  for (const value of [item.status, item.severity ?? "Unscored", item.risk_score ?? "-", submitted]) {
     const cell = row.insertCell();
     cell.textContent = value;
   }
@@ -197,6 +206,92 @@ upload.addEventListener("submit", async event => {
     }
   }
 });
+
+const caseDialog = element("case-dialog");
+const caseFeedback = element("case-feedback");
+const actions = ["export", "rerun", "delete"];
+let selection = null;
+
+function clearCase() {
+  selection = null;
+  element("case-details").replaceChildren();
+  element("case-heading").textContent = "";
+  caseFeedback.textContent = "";
+  for (const action of actions) element(action + "-case").hidden = true;
+}
+
+caseDialog.addEventListener("close", () => { if (!caseDialog.open) clearCase(); });
+
+async function openCase(item, notice = "") {
+  clearCase();
+  const current = { path: "/cases/" + encodeURIComponent(item.id), item };
+  selection = current;
+  element("case-heading").textContent = item.filename;
+  caseFeedback.textContent = "Loading evidence…";
+  if (!caseDialog.open) caseDialog.showModal();
+  try {
+    const detail = await request(current.path);
+    if (selection !== current || !caseDialog.open) return;
+    renderEvidence(element("case-details"), detail);
+    for (const action of actions) {
+      const button = element(action + "-case");
+      button.hidden = !detail.available_actions.includes(action);
+      button.disabled = false;
+    }
+    caseFeedback.textContent = notice;
+  } catch (error) {
+    if (selection !== current) return;
+    if (error.status === 401) show(null, "Your session ended. Sign in again.");
+    else caseFeedback.textContent = error.status ? error.message : "Could not load evidence. Close and reopen this case to retry.";
+  }
+}
+
+async function caseAction(action) {
+  const current = selection;
+  const owner = session;
+  if (!current || !owner) return;
+  if (action === "delete" && !window.confirm("Delete " + current.item.filename + "? This removes the case from history and discards the stored PDF.")) return;
+  for (const name of actions) element(name + "-case").disabled = true;
+  caseFeedback.textContent = { export: "Preparing report…", rerun: "Running analysis…", delete: "Deleting case…" }[action];
+  try {
+    if (action === "export") {
+      const blob = await request(current.path + "/export", {}, true);
+      if (selection !== current || session !== owner || !caseDialog.open) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "pdfguard-case-" + current.item.id + ".json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      caseFeedback.textContent = "Report download started.";
+    } else {
+      const deleting = action === "delete";
+      await request(current.path + (deleting ? "?confirm=true" : "/rerun"), {
+        method: deleting ? "DELETE" : "POST", headers: { "X-CSRF-Token": owner.csrf_token }
+      });
+      if (session !== owner) return;
+      loadCases();
+      if (selection !== current || !caseDialog.open) return;
+      if (deleting) {
+        caseDialog.close();
+        message.textContent = "Case deleted.";
+      } else await openCase(current.item, "Analysis complete. History updated.");
+    }
+  } catch (error) {
+    if (session !== owner) return;
+    if (error.status === 401) { show(null, "Your session ended. Sign in again."); return; }
+    if (action !== "export") loadCases();
+    if (selection === current && caseDialog.open) {
+      const feedback = error.status ? error.message : "Request could not be confirmed.";
+      if (action === "rerun") await openCase(current.item, feedback);
+      else caseFeedback.textContent = feedback;
+    }
+  } finally {
+    if (selection === current) for (const name of actions) element(name + "-case").disabled = false;
+  }
+}
+
+for (const action of actions) element(action + "-case").addEventListener("click", () => caseAction(action));
 
 retry.addEventListener("click", restore);
 window.addEventListener("pageshow", event => { if (event.persisted) restore(); });

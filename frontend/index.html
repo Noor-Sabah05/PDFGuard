@@ -54,5 +54,18 @@
       </section>
     </div>
   </main>
+  <dialog id="case-dialog" aria-labelledby="case-heading">
+    <div class="case-header">
+      <div><small>Case evidence</small><h2 id="case-heading"></h2></div>
+      <form method="dialog"><button autofocus>Close</button></form>
+    </div>
+    <p id="case-feedback" role="status"></p>
+    <div id="case-details"></div>
+    <div class="case-actions">
+      <button type="button" id="export-case" hidden>Export JSON</button>
+      <button type="button" id="rerun-case" hidden>Rerun analysis</button>
+      <button type="button" id="delete-case" hidden>Delete case</button>
+    </div>
+  </dialog>
 </body>
 </html>
