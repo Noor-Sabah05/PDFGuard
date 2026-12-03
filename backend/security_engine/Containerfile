@@ -1,0 +1,7 @@
+FROM python:3.13-slim
+WORKDIR /opt/pdfguard
+RUN pip install --no-cache-dir pypdf==6.21.4
+COPY *.py backend/security_engine/
+ENV PYTHONDONTWRITEBYTECODE=1
+USER 65534:65534
+ENTRYPOINT ["python","-m","backend.security_engine.container_worker"]

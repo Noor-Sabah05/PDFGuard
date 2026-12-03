@@ -12,7 +12,7 @@ The API stages the upload, checks the caller's permissions and invokes `safe_ana
 | macOS confinement | The worker loads the approved input and parser libraries before entering the system computation-only sandbox. Parsing begins only if macOS accepts the profile. The separate OS test checks that the confined worker cannot read or modify a local marker or connect to a loopback listener. | `test_mac_worker_denies_file_access_and_loopback` |
 | Safe storage and rendering | SQLite holds case evidence. Raw uploads stay in private staging outside the web root. Browser evidence uses text nodes. Exports include selected case metadata and the content hash. | API upload, case export and Chrome workflow tests |
 
-The RSS check is sampled. Per-stream budgets do not bound all allocations across an entire document. The macOS profile uses a deprecated system interface. If confinement is unavailable or the worker is already in an incompatible sandbox, the Mac worker fails closed. Windows and Linux retain the time/RSS watchdog and process isolation and record a gap for OS confinement. Use instructor-approved fixtures for the demonstration.
+The RSS check is sampled. Per-stream budgets do not bound all allocations across an entire document. The macOS profile uses a deprecated system interface. If confinement is unavailable or the worker is already in an incompatible sandbox, the Mac worker fails closed. Windows and Linux require the restricted Docker worker described in the README. The worker checks its privilege and mount settings before analysis. Use instructor-approved fixtures for the demonstration.
 
 ## Indicators and scoring
 

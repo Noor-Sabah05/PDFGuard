@@ -99,12 +99,13 @@ def case_counts(context: Reader, queries: CaseQueries):
 
 
 @router.get("/{case_id}")
-def get_case(request: Request, case_id: CaseId, context: Reader, queries: CaseQueries):
-    detail = queries.detail(context.user, case_id, **request_meta(request))
+def get_case(request: Request, case_id: CaseId, context: Reader, queries: CaseQueries, history_offset: int = Query(0, ge=0, le=2147483647)):
+    detail = queries.detail(context.user, case_id, history_offset=history_offset, **request_meta(request))
     return {
         "case": case_summary(detail["case"]),
         "result": result_view(detail["result"]),
         "history": detail["history"],
+        "history_total": detail["history_total"],
         "available_actions": detail["available_actions"],
     }
 

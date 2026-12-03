@@ -78,8 +78,8 @@ class MaintenanceService:
             with transaction(self.conn):
                 if not self.cases.release_staged(case["id"], now):
                     continue
+                self.staging.discard(case["staged_name"])
                 self.audit.record(AuditAction.FILE_EXPIRED, "success", target_type="case", target_id=case["id"])
-            self.staging.discard(case["staged_name"])
             purged += 1
         return purged
 

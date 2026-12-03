@@ -20,10 +20,20 @@ class RateLimiter:
         self._hits: dict[str, deque[int]] = {}
         self._blocked: set[str] = set()
         self._lock = threading.Lock()
+        self._expiry: dict[str, int] = {}
+        self._next_prune = 0
 
     def hit(self, key: str, limit: int, window: int, now: int) -> RateDecision:
         """Counts one attempt. Blocked attempts are not counted, so the window always frees up."""
         with self._lock:
+            if key not in self._hits and len(self._hits) >= self.max_keys:
+                if now >= self._next_prune:
+                    for expired in [k for k, end in self._expiry.items() if end <= now]:
+                        del self._hits[expired], self._expiry[expired]
+                        self._blocked.discard(expired)
+                    self._next_prune = now + 1
+                if len(self._hits) >= self.max_keys:
+                    return RateDecision(allowed=False, retry_after=1)
             hits = self._hits.setdefault(key, deque())
             while hits and hits[0] <= now - window:
                 hits.popleft()
@@ -33,15 +43,5 @@ class RateLimiter:
                 return RateDecision(allowed=False, retry_after=max(1, hits[0] + window - now), first_block=first)
             self._blocked.discard(key)
             hits.append(now)
-            if len(self._hits) > self.max_keys:
-                self._prune(window, now)
+            self._expiry[key] = now + window
             return RateDecision(allowed=True)
-
-    def _prune(self, window: int, now: int) -> None:
-        stale = [key for key, hits in self._hits.items() if not hits or hits[-1] <= now - window]
-        overflow = len(self._hits) - len(stale) - self.max_keys
-        if overflow > 0:
-            stale += [key for key in self._hits if key not in set(stale)][:overflow]
-        for key in stale:
-            self._hits.pop(key, None)
-            self._blocked.discard(key)

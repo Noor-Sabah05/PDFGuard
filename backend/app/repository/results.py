@@ -68,6 +68,15 @@ class ResultRepository:
             ).fetchone()
         )
 
+    def summary_page(self, case_id: str, offset: int = 0) -> tuple[list[dict], int]:
+        rows = self.conn.execute(
+            """SELECT id, status, risk_score, severity, rule_version, engine_version, created_at
+               FROM analysis_results WHERE case_id = ? ORDER BY id DESC LIMIT 200 OFFSET ?""",
+            (case_id, offset),
+        )
+        total = self.conn.execute("SELECT count(*) FROM analysis_results WHERE case_id = ?", (case_id,)).fetchone()[0]
+        return [dict(row) for row in rows], total
+
     def list_for_case(self, case_id: str) -> list[dict]:
         rows = self.conn.execute(
             "SELECT * FROM analysis_results WHERE case_id = ? ORDER BY id DESC", (case_id,)

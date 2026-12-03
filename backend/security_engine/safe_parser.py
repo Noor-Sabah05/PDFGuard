@@ -4,6 +4,7 @@ import json
 import logging
 import multiprocessing as mp
 import time
+import sys
 from pathlib import Path
 
 import psutil
@@ -52,6 +53,9 @@ def safe_analyze_pdf(file_path, timeout_seconds=10, memory_limit_mb=256, rules=N
         raise ValueError('Rules must be a dictionary')
     path = Path(file_path)
     validate_pdf(path)
+    if sys.platform != "darwin":
+        from backend.container_runner import run_container
+        return run_container(path, rules, timeout_seconds, memory_limit_mb, MAX_RESULT_BYTES, SafeParserError)
     ctx = mp.get_context('spawn')
     buffer = ctx.RawArray('B', MAX_RESULT_BYTES)
     length = ctx.RawValue('i', 0)

@@ -1,5 +1,4 @@
 import csv
-import sys
 
 import pytest
 
@@ -7,7 +6,7 @@ from backend.app.config import REPO_ROOT
 from evaluation.__main__ import write_reports
 from evaluation.runner import run_evaluation
 
-KNOWN_GAPS = set() if sys.platform == "darwin" else {"T5-LIM"}
+KNOWN_GAPS = set()
 
 
 @pytest.fixture(scope="module")

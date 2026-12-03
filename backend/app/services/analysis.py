@@ -15,6 +15,7 @@ FAILED_ACTION = "Retry the analysis. If it keeps failing, treat the file as untr
 
 # reason code -> (case status, explanation shown to the user)
 FAILURE_REASONS = {
+    "confinement": ("failed", "The isolated parser is unavailable. Ask the administrator to check the worker."),
     "validation": ("rejected", "The file failed validation and was rejected."),
     "parse_failed": ("rejected", "The file could not be parsed as a valid PDF and was rejected."),
     "timeout": ("rejected", "Analysis exceeded its time limit, so the file was rejected."),
@@ -26,6 +27,7 @@ FAILURE_REASONS = {
 }
 
 ENGINE_ERROR_REASONS = {
+    "Parser confinement unavailable": "confinement",
     "PDF analysis timed out": "timeout",
     "PDF analysis memory limit exceeded": "memory_limit",
     "PDF analysis failed": "parse_failed",

@@ -49,9 +49,15 @@ class BodyLimitMiddleware:
         is_upload = scope["method"] == "POST" and scope["path"] == self.upload_path
         limit = self.upload_limit if is_upload else self.default_limit
         declared = Headers(scope=scope).get("content-length")
-        if declared is not None and declared.isdigit() and int(declared) > limit:
-            await error_response(Request(scope, receive), ErrorCode.UPLOAD_TOO_LARGE)(scope, receive, send)
-            return
+        if declared is not None:
+            if not declared.isascii() or not declared.isdecimal():
+                await error_response(Request(scope, receive), ErrorCode.BAD_REQUEST)(scope, receive, send)
+                return
+            digits = declared.lstrip("0")
+            maximum = str(limit)
+            if (len(digits), digits) > (len(maximum), maximum):
+                await error_response(Request(scope, receive), ErrorCode.UPLOAD_TOO_LARGE)(scope, receive, send)
+                return
 
         received = 0
 

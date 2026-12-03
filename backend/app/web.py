@@ -30,8 +30,9 @@ def mount_frontend(app: FastAPI, settings: Settings) -> None:
     directory = settings.frontend_dir
     if directory is None or not directory.is_dir():
         return
-    if settings.data_dir.resolve().is_relative_to(directory.resolve()):
-        raise ConfigError("The data directory must not be inside the served frontend directory")
+    public, private = directory.resolve(), settings.data_dir.resolve()
+    if private.is_relative_to(public) or public.is_relative_to(private):
+        raise ConfigError("The data directory and the served frontend directory must be disjoint")
 
     # Windows can map .js to text/plain through the registry, which nosniff would then block
     mimetypes.add_type("text/javascript", ".js")

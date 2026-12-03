@@ -23,7 +23,7 @@ function findings(parent, title, items, empty, describe) {
   parent.append(list);
 }
 
-export function renderEvidence(parent, { case: file, result, history }) {
+export function renderEvidence(parent, { case: file, result, history, history_total }) {
   parent.replaceChildren();
   fields(parent, [
     ["Status", file.status], ["Risk score", result?.risk_score ?? "Unscored"],
@@ -50,6 +50,7 @@ export function renderEvidence(parent, { case: file, result, history }) {
   } else {
     parent.append(node("p", "Analysis results are unavailable for this case."));
   }
+  if (history_total > history.length) parent.append(node("p", `Showing ${history.length} of ${history_total} analyses.`));
   findings(parent, "Analysis history", history, "No analysis runs recorded.", run => {
     const date = new Date(run.created_at * 1000).toLocaleString();
     const score = run.risk_score == null ? "unscored" : `${run.severity}, score ${run.risk_score}`;

@@ -5,7 +5,7 @@ import sys
 
 def confine_worker():
     if sys.platform != "darwin":
-        return
+        raise RuntimeError("Native worker confinement requires macOS")
     library = ctypes.CDLL("/usr/lib/libsandbox.1.dylib")
     library.sandbox_init.argtypes = (ctypes.c_char_p, ctypes.c_uint64, ctypes.POINTER(ctypes.c_char_p))
     library.sandbox_init.restype = ctypes.c_int

@@ -5,18 +5,24 @@ python -m backend.app.cli reset-password --username admin
 """
 
 import argparse
+import json
 import getpass
 import sys
 
 from backend.app.config import Settings
 from backend.app.db.connection import connect, init_db
 from backend.app.errors import AppError
+from backend.app.security.passwords import MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH
+from backend.app.repository.audit import AuditRepository
 from backend.app.security.rbac import ROLES
 from backend.app.services.users import UserService
 
 
 def _read_password() -> str | None:
-    password = getpass.getpass("Password: ")
+    password = getpass.getpass(
+        f"Password ({MIN_PASSWORD_LENGTH}-{MAX_PASSWORD_LENGTH} characters, "
+        "must differ from the username even when ignoring case): "
+    )
     if password != getpass.getpass("Confirm password: "):
         print("Error: passwords do not match.", file=sys.stderr)
         return None
@@ -38,7 +44,27 @@ def main(argv: list[str] | None = None) -> int:
     create.add_argument("--role", required=True, choices=ROLES)
     reset = commands.add_parser("reset-password", help="set a new password, clear any lockout and end sessions")
     reset.add_argument("--username", required=True)
+    commands.add_parser("audit-checkpoint", help="print a verified audit head for independent storage")
     args = parser.parse_args(argv)
+    if args.command == "audit-checkpoint":
+        settings = Settings.from_env()
+        if not settings.db_path.is_file():
+            print("No audit database found.", file=sys.stderr)
+            return 1
+        db = connect(settings.db_path)
+        try:
+            db.execute("BEGIN")
+            if not AuditRepository(db).verify_chain()["ok"]:
+                print("Audit verification failed.", file=sys.stderr)
+                return 1
+            head = db.execute("SELECT id, hash FROM audit_events ORDER BY id DESC LIMIT 1").fetchone()
+            if head is None:
+                print("No audit events yet.", file=sys.stderr)
+                return 1
+            print(json.dumps(dict(head)))
+            return 0
+        finally:
+            db.close()
 
     password = _read_password()
     if password is None:

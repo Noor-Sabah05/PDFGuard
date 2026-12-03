@@ -224,7 +224,7 @@ function clearCase() {
 
 caseDialog.addEventListener("close", () => { if (!caseDialog.open) clearCase(); });
 
-async function openCase(item, notice = "") {
+async function openCase(item, notice = "", offset = 0) {
   clearCase();
   const current = { path: "/cases/" + encodeURIComponent(item.id), item };
   selection = current;
@@ -232,9 +232,17 @@ async function openCase(item, notice = "") {
   caseFeedback.textContent = "Loading evidence…";
   if (!caseDialog.open) caseDialog.showModal();
   try {
-    const detail = await request(current.path);
+    const detail = await request(current.path + "?history_offset=" + offset);
     if (selection !== current || !caseDialog.open) return;
-    renderEvidence(element("case-details"), detail);
+    const panel = element("case-details");
+    renderEvidence(panel, detail);
+    for (const [label, target] of [["Newer runs", offset - 200], ["Older runs", offset + 200]]) {
+      if (target < 0 || target >= detail.history_total) continue;
+      const button = document.createElement("button");
+      button.textContent = label;
+      button.addEventListener("click", () => openCase(item, "", target));
+      panel.append(button);
+    }
     for (const action of actions) {
       const button = element(action + "-case");
       button.hidden = !detail.available_actions.includes(action);

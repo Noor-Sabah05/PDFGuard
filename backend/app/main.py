@@ -6,6 +6,7 @@ Run locally (no --reload: the analysis engine uses multiprocessing 'spawn'):
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -34,7 +35,31 @@ async def lifespan(app: FastAPI):
         MaintenanceService(conn, app.state.staging, app.state.settings, app.state.clock).run_startup()
     finally:
         conn.close()
-    yield
+    def purge():
+        db = connect(app.state.settings.db_path)
+        try:
+            MaintenanceService(db, app.state.staging, app.state.settings, app.state.clock).purge_expired()
+        finally:
+            db.close()
+
+    stopped = asyncio.Event()
+
+    async def periodically_purge():
+        while not stopped.is_set():
+            try:
+                await asyncio.wait_for(stopped.wait(), timeout=3600)
+            except asyncio.TimeoutError:
+                try:
+                    await asyncio.to_thread(purge)
+                except Exception:
+                    logging.getLogger(__name__).exception("Scheduled retention cleanup failed")
+
+    task = asyncio.create_task(periodically_purge())
+    try:
+        yield
+    finally:
+        stopped.set()
+        await task
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

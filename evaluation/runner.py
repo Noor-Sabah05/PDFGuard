@@ -454,9 +454,10 @@ def run_sandbox(system: System, ev: Evaluation) -> None:
                  f"HTTP {healthy}", healthy == 201,
                  linked_test="tests/test_security_additional.py::test_mac_worker_denies_file_access_and_loopback")
     else:
-        ev.gap("T5-LIM", "T5", "FR-1", "Operating-system confinement",
-               "parser running outside macOS", "OS-level confinement",
-               "process isolation with time and memory watchdog only")
+        ev.check("T5-05", "T5", "FR-1", "Restricted Linux container",
+                 "upload a valid PDF", "worker checks uid, capabilities, seccomp, network and read-only root",
+                 f"HTTP {healthy}", healthy == 201,
+                 linked_test="tests/test_security.py::test_safe_parser_valid_pdf")
 
 
 def run_final(system: System, ev: Evaluation) -> None:

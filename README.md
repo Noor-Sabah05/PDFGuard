@@ -2,6 +2,25 @@
 
 PDFGuard inspects the structure of instructor-approved PDFs and reports the indicators, score and reasons behind each decision. FastAPI serves the browser workspace and API from one process. SQLite and private staging are local to the laptop.
 
+## Parser setup on Windows and Linux
+
+Use a local Docker engine running Linux containers. From the repository root, build the parser before starting the app:
+
+```powershell
+docker build -f backend/security_engine/Containerfile -t pdfguard-parser:local backend/security_engine
+python -m pytest -q tests/test_security.py tests/test_performance.py
+```
+
+Only the engine directory enters the build context. Each analysis starts an unprivileged container with a read-only root, zero Linux capabilities, no external network, no host mounts, and CPU, memory, process and wall-time limits. The API fails the analysis if the local image or daemon is unavailable. Use a trusted local daemon and restrict access to the API service account. macOS continues to use the native computation-only profile. Rebuild the image after engine or dependency updates.
+
+Set PDFGUARD_DATA_DIR to a private directory outside OneDrive for new deployments. For existing records, stop the server, back up the database and staging files together, restore them into the private directory, then start with the new path. Check synced copies separately.
+
+### Audit rollback detection
+
+An administrator can run `python -m backend.app.cli audit-checkpoint` to print the verified event ID and hash. Keep this JSON in an independently protected location outside the project and the database backups. Give the API account read-only access. Set PDFGUARD_AUDIT_CHECKPOINT to its absolute path before starting the server. Verification then checks both the chain and this recorded event. A missing or invalid configured checkpoint fails verification. Publish newer checkpoints regularly after verifying the previous one. Rollback after the most recent checkpoint remains possible. Without a checkpoint, verification covers internal chain consistency only.
+
+Case history returns the latest full result and up to 200 history summaries; use the history_offset query parameter for older pages. Reports include the most recent 200 case events and analyses, total counts and explicit truncation flags. Staged-file expiry runs on startup and hourly while the service is running.
+
 ## Run the existing installation on this Mac
 
 Open [PDFGuard in Chrome](http://127.0.0.1:8001/ui/). Sign in as `noor` for the analyst workflow or `admin` for rules and audit review. The [health endpoint](http://127.0.0.1:8001/health) returns `{"status":"ok"}`.

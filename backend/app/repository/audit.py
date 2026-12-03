@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
+from pathlib import Path
 import sqlite3
 
 from backend.app.repository.base import row_to_dict
@@ -145,8 +148,33 @@ class AuditRepository:
         ).fetchall()
         return [dict(row) for row in rows]
 
+    def export_events(self, case_id: str) -> tuple[list[dict], int]:
+        where = "target_type = 'case' AND target_id = ? AND action GLOB 'case.*'"
+        total = self.conn.execute(f"SELECT count(*) FROM audit_events WHERE {where}", (case_id,)).fetchone()[0]
+        rows = self.conn.execute(
+            f"SELECT * FROM audit_events WHERE {where} ORDER BY id DESC LIMIT ?", (case_id, MAX_PAGE_SIZE)
+        ).fetchall()
+        return [dict(row) for row in reversed(rows)], total
+
     def verify_chain(self) -> dict:
         """Recompute every hash in order. Returns {'ok', 'checked', 'first_bad_id'}."""
+        anchor = os.environ.get("PDFGUARD_AUDIT_CHECKPOINT")
+        if anchor:
+            # The service account should have only read access to this external file.
+            try:
+                with Path(anchor).open("rb") as stream:
+                    raw = stream.read(257)
+                if len(raw) > 256:
+                    raise ValueError("oversized checkpoint")
+                entry = json.loads(raw)
+                event_id, digest = entry["id"], entry["hash"]
+                if type(event_id) is not int or not 1 <= event_id < 2**63 or not re.fullmatch("[0-9a-f]{64}", digest):
+                    raise ValueError("invalid checkpoint")
+                row = self.conn.execute("SELECT hash FROM audit_events WHERE id = ?", (event_id,)).fetchone()
+                if row is None or row["hash"] != digest:
+                    return {"ok": False, "checked": 0, "first_bad_id": event_id}
+            except (OSError, ValueError, KeyError, TypeError):
+                return {"ok": False, "checked": 0, "first_bad_id": None, "reason": "checkpoint_unavailable"}
         expected_prev, checked = GENESIS_HASH, 0
         for row in self.conn.execute("SELECT * FROM audit_events ORDER BY id"):
             if row["prev_hash"] != expected_prev or row["hash"] != compute_hash(expected_prev, _hashed_fields(row)):

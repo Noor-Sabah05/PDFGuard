@@ -41,22 +41,23 @@ class CaseQueryService:
     def summary(self, user: dict) -> dict:
         return self.cases.counts(owner_scope(user))
 
-    def detail(self, user: dict, case_id: str, **meta) -> dict:
+    def detail(self, user: dict, case_id: str, history_offset: int = 0, **meta) -> dict:
         case = self.access.get(user, case_id, action="case.read", **meta)
-        history = self.results.list_for_case(case_id)
+        history, total = self.results.summary_page(case_id, history_offset)
         return {
             "case": case,
-            "result": history[0] if history else None,
+            "result": self.results.get_latest(case_id),
+            "history_total": total,
             "history": [history_item(item) for item in history],
             "available_actions": self._available_actions(user, case),
         }
 
     def export_report(self, user: dict, case_id: str, **meta) -> dict:
         case = self.access.get(user, case_id, action="case.export", **meta)
-        history = self.results.list_for_case(case_id)
-        latest = history[0] if history else None
+        history, total = self.results.summary_page(case_id)
+        latest = self.results.get_latest(case_id)
         rule = self.rules.get(latest["rule_version"]) if latest else None
-        events = [e for e in self.audit_log.list_for_target("case", case_id) if e["action"].startswith("case.")]
+        events, event_total = self.audit_log.export_events(case_id)
         body = {
             "report_version": REPORT_VERSION,
             "generated_at": self.clock(),
@@ -73,6 +74,10 @@ class CaseQueryService:
             "history": [history_item(item) for item in history],
             "rule_set": rule
             and {key: rule[key] for key in ("version", "weights", "thresholds", "reason", "created_at")},
+            "history_total": total,
+            "history_truncated": total > len(history),
+            "audit_total": event_total,
+            "audit_truncated": event_total > len(events),
             "audit_trail": [
                 {
                     "timestamp": e["ts"],

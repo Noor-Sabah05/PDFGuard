@@ -118,6 +118,7 @@ export function setupAdmin(request, expired) {
           const report = await request("/admin/audit/verify", { method: "POST", headers, signal });
           if (signal.aborted) return;
           el("verification").textContent = report.ok ? `Chain verified across ${report.checked} events.`
+            : report.reason === "checkpoint_unavailable" ? "The trusted checkpoint could not be verified."
             : `Verification failed at event ${report.first_bad_id}.`;
           loadAudit();
         } catch (error) { errorMessage("verification", error); }

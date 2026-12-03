@@ -292,3 +292,16 @@ def test_transaction_rolls_back_case_when_later_step_fails(conn, user):
             _case(conn, user)
             raise RuntimeError("analysis step failed")
     assert cases.find_by_owner_and_sha(user["id"], SHA_A) is None
+
+def test_history_summary_pages_omit_full_evidence(conn, user, rule):
+    case = _case(conn, user)
+    results = ResultRepository(conn)
+    for n in range(201):
+        results.add(case_id=case["id"], rule_version=rule["version"], engine_version="1",
+                    status="completed", risk_score=0, severity="low", result={"indicators": []},
+                    latency_ms=1, created_by=None, now=n)
+    page, total = results.summary_page(case["id"])
+    older, _ = results.summary_page(case["id"], 200)
+    assert total == 201 and len(page) == 200 and len(older) == 1
+    assert page[-1]["id"] > older[0]["id"]
+    assert "result_json" not in page[0] and "result" not in page[0]
